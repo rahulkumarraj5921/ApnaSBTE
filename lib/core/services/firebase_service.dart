@@ -14,6 +14,7 @@ final class FirebaseService {
   const FirebaseService._();
 
   static const String projectId = 'apnasbte';
+  static const String androidPackageName = 'in.apnasbte.apna_sbte';
   static const String noticesTopic = 'sbte_notices';
 
   static bool _isFirebaseReady = false;
@@ -25,9 +26,14 @@ final class FirebaseService {
   /// Human-readable initialization status for logs/diagnostics.
   static String get statusMessage => _statusMessage;
 
+  /// Short user-facing status label for Settings diagnostics.
+  static String get shortStatus => _isFirebaseReady
+      ? 'Connected to $projectId (FCM active)'
+      : 'Pending google-services.json ($androidPackageName) — Live Official Feed active';
+
   /// Attempts to initialize Firebase Core and subscribe to the `sbte_notices` FCM topic.
   ///
-  /// Any configuration error is caught cleanly so offline features continue working.
+  /// Any configuration error is caught cleanly so live official feed & offline features keep working.
   static Future<void> initialize() async {
     try {
       if (Firebase.apps.isEmpty) {
@@ -40,7 +46,8 @@ final class FirebaseService {
     } catch (error) {
       _isFirebaseReady = false;
       _statusMessage =
-          'Firebase not configured yet for "$projectId" — running in offline mode. ($error)';
+          'Firebase not configured yet for "$projectId" (register Android package '
+          '"$androidPackageName" and add google-services.json). ($error)';
       debugPrint('[FirebaseService] $_statusMessage');
     }
   }

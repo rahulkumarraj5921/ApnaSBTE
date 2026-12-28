@@ -426,6 +426,128 @@ async function callOpenRouterModel({
   };
 }
 
+const NOTICES_SOURCE_URL = 'https://gpkaimur.ac.in/notices.php';
+const NOTICES_CACHE_TTL_MS = 30 * 60 * 1000;
+let cachedNotices = null;
+let cachedNoticesAt = 0;
+
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyNoticeCategory(title) {
+  const lower = title.toLowerCase();
+  if (/holiday|puja|jayanti|eid|diwali|dipawali|chhath|chath|raksha|holi|christmas|2 october|janmashtami|navmi|bakrid|dasahra|durgapuja/.test(lower)) {
+    return 'Holiday';
+  }
+  if (/result|scrutiny|marksheet/.test(lower)) return 'Result';
+  if (/registration|enroll|admission|form/.test(lower)) return 'Registration';
+  if (/exam|practical|schedule|shedule|routine|supplement|suppliment/.test(lower)) {
+    return 'Exam';
+  }
+  return 'General';
+}
+
+function parseNoticeDateIso(dateText) {
+  const parsed = Date.parse(`${dateText} UTC`);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toISOString();
+  }
+  const fallback = Date.parse(dateText);
+  if (!Number.isNaN(fallback)) {
+    return new Date(fallback).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function encodeNoticePdfUrl(relPath) {
+  const clean = decodeHtmlEntities(relPath).replace(/^\/+/, '');
+  return (
+    'https://gpkaimur.ac.in/' +
+    clean
+      .split('/')
+      .map((part) => encodeURIComponent(part))
+      .join('/')
+  );
+}
+
+async function fetchOfficialNotices() {
+  const now = Date.now();
+  if (cachedNotices && now - cachedNoticesAt < NOTICES_CACHE_TTL_MS) {
+    return { items: cachedNotices, cached: true };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('timeout')), 9000);
+  try {
+    const response = await fetch(NOTICES_SOURCE_URL, {
+      headers: {
+        'User-Agent': 'ApnaSBTE-Backend/1.0 (+https://apna-sbte.vercel.app)',
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      throw new Error(`upstream_http_${response.status}`);
+    }
+    const html = await response.text();
+    const pattern =
+      /<div class="col-date">\s*<i[^>]*><\/i>\s*([^<]+?)\s*<\/div>\s*<div class="col-category[^>]*>\s*<i[^>]*><\/i>\s*([^<]+?)\s*<\/div>\s*<div class="col-title">\s*([\s\S]*?)\s*<\/div>\s*<div class="col-action">\s*<a href="(uploads\/pdf\/[^"]+\.pdf)"/gi;
+
+    const items = [];
+    const seenUrls = new Set();
+    let match;
+    while ((match = pattern.exec(html)) !== null && items.length < 25) {
+      const dateText = decodeHtmlEntities(match[1]);
+      const titleClean = decodeHtmlEntities(
+        match[3].replace(/<span[\s\S]*?<\/span>/gi, '').replace(/<[^>]+>/g, ' ')
+      );
+      const pdfUrl = encodeNoticePdfUrl(match[4]);
+      if (!titleClean || seenUrls.has(pdfUrl)) continue;
+      seenUrls.add(pdfUrl);
+      const category = classifyNoticeCategory(titleClean);
+      const isImportant =
+        category === 'Exam' ||
+        category === 'Result' ||
+        category === 'Registration' ||
+        /important|urgent|sbte|nft/i.test(titleClean);
+      const idSlug = pdfUrl
+        .split('/')
+        .pop()
+        .replace(/\.pdf$/i, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_');
+
+      items.push({
+        id: `gpk_${idSlug}`,
+        title: titleClean,
+        category,
+        date: parseNoticeDateIso(dateText),
+        summary: `Official Bihar Polytechnic circular issued on ${dateText} via Government Polytechnic Kaimur (SBTE Bihar affiliated). Tap View PDF to read the signed circular.`,
+        pdfUrl,
+        sourceUrl: NOTICES_SOURCE_URL,
+        isImportant,
+      });
+    }
+
+    if (items.length === 0) {
+      throw new Error('no_notices_parsed');
+    }
+
+    cachedNotices = items;
+    cachedNoticesAt = now;
+    return { items, cached: false };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 0. Root Info (keeps Vercel deployment preview clean)
 // ---------------------------------------------------------------------------
@@ -434,6 +556,7 @@ app.get('/', (_req, res) => {
     status: 'ok',
     service: 'apna-sbte-backend',
     health: '/api/health',
+    notices: '/api/notices',
     askAi: 'POST /api/ask-ai',
   });
 });
@@ -453,6 +576,39 @@ app.get('/api/health', (_req, res) => {
     firebaseConfigured: Boolean(firebaseInitialized),
     timestamp: new Date().toISOString(),
   });
+});
+
+// ---------------------------------------------------------------------------
+// 1b. Live Official Bihar Polytechnic Notices Feed (30-min cache)
+// ---------------------------------------------------------------------------
+app.get('/api/notices', async (_req, res) => {
+  try {
+    const result = await fetchOfficialNotices();
+    res.set('Cache-Control', 'public, max-age=300, s-maxage=900');
+    return res.json({
+      source: 'official_feed',
+      authority: 'Government Polytechnic Kaimur (SBTE Bihar affiliated)',
+      sourceUrl: NOTICES_SOURCE_URL,
+      cached: result.cached,
+      count: result.items.length,
+      items: result.items,
+    });
+  } catch (err) {
+    console.error('[Notices] Feed fetch failed:', err?.message || err);
+    if (cachedNotices && cachedNotices.length > 0) {
+      return res.json({
+        source: 'official_feed',
+        authority: 'Government Polytechnic Kaimur (SBTE Bihar affiliated)',
+        sourceUrl: NOTICES_SOURCE_URL,
+        cached: true,
+        count: cachedNotices.length,
+        items: cachedNotices,
+      });
+    }
+    return res.status(502).json({
+      error: 'Could not fetch official notices right now.',
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------

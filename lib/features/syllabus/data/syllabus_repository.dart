@@ -157,7 +157,7 @@ class SyllabusRepository {
     return <String, dynamic>{
       'branch': branch,
       'semester': semester,
-      'version': 'sample-1.0',
+      'version': 'sbte-offline-1.0',
       'source': 'bundled',
       'subjects': subjects,
     };

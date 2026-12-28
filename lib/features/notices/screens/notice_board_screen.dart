@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../data/notice_repository.dart';
 import '../models/notice_model.dart';
 import '../providers/notice_provider.dart';
 
@@ -52,7 +53,7 @@ class _NoticeBoardScreenState extends ConsumerState<NoticeBoardScreen> {
           if (noticesAsync.value case final NoticeFeedState feed)
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: _StatusPill(isLive: feed.isLive),
+              child: _StatusPill(source: feed.source),
             ),
         ],
       ),
@@ -232,14 +233,15 @@ class _NoticeBoardScreenState extends ConsumerState<NoticeBoardScreen> {
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.isLive});
+  const _StatusPill({required this.source});
 
-  final bool isLive;
+  final NoticeFeedSource source;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final isLive = source.isLive;
     final bg =
         isLive ? colorScheme.secondaryContainer : colorScheme.surfaceContainer;
     final fg =
@@ -256,13 +258,13 @@ class _StatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isLive ? Icons.cloud_done_outlined : Icons.offline_bolt_outlined,
+            isLive ? Icons.cloud_done_outlined : Icons.verified_outlined,
             size: 14,
             color: fg,
           ),
           const SizedBox(width: 4),
           Text(
-            isLive ? 'Live · Firestore' : 'Offline Preview',
+            source.badgeLabel,
             style: theme.textTheme.labelSmall?.copyWith(
               color: fg,
               fontWeight: FontWeight.w700,

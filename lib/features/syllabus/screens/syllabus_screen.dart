@@ -5,6 +5,9 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/app_preferences_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ask_ai_bottom_sheet.dart';
+import '../../pyqs/providers/pyq_provider.dart';
+import '../../pyqs/screens/pdf_viewer_screen.dart';
+import '../data/official_syllabus_pdfs.dart';
 import '../models/syllabus_models.dart';
 import '../providers/syllabus_provider.dart';
 import 'subject_detail_screen.dart';
@@ -393,7 +396,114 @@ class _OverallProgressHeaderCard extends StatelessWidget {
               ),
             ),
           ),
+          _OfficialSyllabusPdfAction(branch: branch, semester: semester),
         ],
+      ),
+    );
+  }
+}
+
+class _OfficialSyllabusPdfAction extends ConsumerWidget {
+  const _OfficialSyllabusPdfAction({
+    required this.branch,
+    required this.semester,
+  });
+
+  final String branch;
+  final int semester;
+
+  Future<void> _handleTap(
+    BuildContext context,
+    WidgetRef ref,
+    OfficialSyllabusPdf official,
+  ) async {
+    final pyqState = ref.read(pyqProvider);
+    final paper = official.toPyqPaper();
+    final existing = pyqState.downloaded[official.id];
+
+    if (existing != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfViewerScreen(
+            paper: paper,
+            localPath: existing.localPath,
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final saved = await ref.read(pyqProvider.notifier).downloadPaper(paper);
+      if (!context.mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfViewerScreen(
+            paper: paper,
+            localPath: saved.localPath,
+          ),
+        ),
+      );
+    } on PyqDownloadException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final official = findOfficialSyllabusPdf(
+      branch: branch,
+      semester: semester,
+    );
+    if (official == null) return const SizedBox.shrink();
+
+    final pyqState = ref.watch(pyqProvider);
+    final isDownloaded = pyqState.isDownloaded(official.id);
+    final isDownloading = pyqState.isDownloading(official.id);
+    final progress = pyqState.progressFor(official.id);
+    final pct = ((progress ?? 0) * 100).round();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: OutlinedButton.icon(
+        onPressed: isDownloading ? null : () => _handleTap(context, ref, official),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: Colors.white,
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.5)),
+          backgroundColor: Colors.white.withValues(alpha: 0.12),
+          minimumSize: const Size(double.infinity, 42),
+        ),
+        icon: isDownloading
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : Icon(
+                isDownloaded
+                    ? Icons.picture_as_pdf_rounded
+                    : Icons.download_rounded,
+                size: 18,
+              ),
+        label: Text(
+          isDownloading
+              ? (progress != null && progress > 0
+                  ? 'Downloading official syllabus... $pct%'
+                  : 'Downloading official syllabus...')
+              : isDownloaded
+                  ? 'Open Official SBTE Syllabus PDF'
+                  : 'Download Official SBTE Syllabus PDF (${official.fileSizeLabel})',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
     );
   }

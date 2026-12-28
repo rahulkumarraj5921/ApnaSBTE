@@ -42,6 +42,78 @@ jobs:
             flutter create . --platforms=android --org in.apnasbte --project-name apna_sbte
           fi
 
+      - name: Configure Firebase if credentials are provided
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
+        run: |
+          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON" ]; then
+            printf '%s\n' "$FIREBASE_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Wrote android/app/google-services.json from GitHub Secret."
+          fi
+          if [ -n "$FIREBASE_OPTIONS_DART" ]; then
+            printf '%s\n' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
+            echo "Wrote lib/firebase_options.dart from GitHub Secret."
+          fi
+          if [ -f android/app/google-services.json ]; then
+            python3 - <<'EOF'
+          from pathlib import Path
+          import re
+
+          settings_kts = Path('android/settings.gradle.kts')
+          settings_groovy = Path('android/settings.gradle')
+          if settings_kts.exists():
+              s = settings_kts.read_text(encoding='utf-8')
+              if 'com.google.gms.google-services' not in s:
+                  s = re.sub(
+                      r'(plugins\s*\{\s*\n)',
+                      r'\1    id("com.google.gms.google-services") version "4.4.2" apply false\n',
+                      s,
+                      count=1,
+                  )
+                  settings_kts.write_text(s, encoding='utf-8')
+                  print('Added google-services plugin to android/settings.gradle.kts')
+          elif settings_groovy.exists():
+              s = settings_groovy.read_text(encoding='utf-8')
+              if 'com.google.gms.google-services' not in s:
+                  s = re.sub(
+                      r'(plugins\s*\{\s*\n)',
+                      r'\1    id "com.google.gms.google-services" version "4.4.2" apply false\n',
+                      s,
+                      count=1,
+                  )
+                  settings_groovy.write_text(s, encoding='utf-8')
+                  print('Added google-services plugin to android/settings.gradle')
+
+          app_kts = Path('android/app/build.gradle.kts')
+          app_groovy = Path('android/app/build.gradle')
+          if app_kts.exists():
+              a = app_kts.read_text(encoding='utf-8')
+              if 'com.google.gms.google-services' not in a:
+                  a = re.sub(
+                      r'(plugins\s*\{\s*\n)',
+                      r'\1    id("com.google.gms.google-services")\n',
+                      a,
+                      count=1,
+                  )
+                  app_kts.write_text(a, encoding='utf-8')
+                  print('Applied google-services plugin in android/app/build.gradle.kts')
+          elif app_groovy.exists():
+              a = app_groovy.read_text(encoding='utf-8')
+              if 'com.google.gms.google-services' not in a:
+                  a = re.sub(
+                      r'(plugins\s*\{\s*\n)',
+                      r'\1    id "com.google.gms.google-services"\n',
+                      a,
+                      count=1,
+                  )
+                  app_groovy.write_text(a, encoding='utf-8')
+                  print('Applied google-services plugin in android/app/build.gradle')
+          EOF
+          else
+            echo "No android/app/google-services.json present — app will use Live Official Feed fallback until configured."
+          fi
+
       - name: Configure AndroidManifest (label, permissions, queries, receivers)
         run: |
           python3 - <<'EOF'

@@ -10,15 +10,17 @@ import '../models/notice_model.dart';
 class NoticeFeedState {
   const NoticeFeedState({
     required this.items,
-    required this.isLive,
+    required this.source,
     this.selectedCategory = 'All',
     this.searchQuery = '',
   });
 
   final List<NoticeItem> items;
-  final bool isLive;
+  final NoticeFeedSource source;
   final String selectedCategory;
   final String searchQuery;
+
+  bool get isLive => source.isLive;
 
   NoticeItem? get latestNotice => items.isEmpty ? null : items.first;
 
@@ -38,13 +40,13 @@ class NoticeFeedState {
 
   NoticeFeedState copyWith({
     List<NoticeItem>? items,
-    bool? isLive,
+    NoticeFeedSource? source,
     String? selectedCategory,
     String? searchQuery,
   }) {
     return NoticeFeedState(
       items: items ?? this.items,
-      isLive: isLive ?? this.isLive,
+      source: source ?? this.source,
       selectedCategory: selectedCategory ?? this.selectedCategory,
       searchQuery: searchQuery ?? this.searchQuery,
     );
@@ -63,18 +65,18 @@ class NoticeNotifier extends AsyncNotifier<NoticeFeedState> {
     final result = await ref.watch(noticeRepositoryProvider).fetchNotices();
     return NoticeFeedState(
       items: result.items,
-      isLive: result.isLive,
+      source: result.source,
     );
   }
 
-  /// Refreshes notices from Firestore while preserving active filter/search state.
+  /// Refreshes notices from Firestore or live official feed while preserving filters.
   Future<void> refresh() async {
     final previous = state.value;
     final result = await ref.read(noticeRepositoryProvider).fetchNotices();
     state = AsyncData<NoticeFeedState>(
       NoticeFeedState(
         items: result.items,
-        isLive: result.isLive,
+        source: result.source,
         selectedCategory: previous?.selectedCategory ?? 'All',
         searchQuery: previous?.searchQuery ?? '',
       ),

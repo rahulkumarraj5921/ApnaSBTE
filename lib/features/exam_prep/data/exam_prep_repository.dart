@@ -4,14 +4,24 @@ import '../models/exam_prep_model.dart';
 class ExamPrepRepository {
   const ExamPrepRepository();
 
-  static const String _multiPagePdf =
-      'https://mozilla.github.io/pdf.js/web/compressed.tracemonkey-pldi-09.pdf';
-  static const String _fourPagePdf =
-      'https://raw.githubusercontent.com/py-pdf/sample-files/main/004-pdflatex-4-pages/pdflatex-4-pages.pdf';
-  static const String _pdfObjectSample = 'https://pdfobject.com/pdf/sample.pdf';
-  static const String _orimiPdf = 'https://www.orimi.com/pdf-test.pdf';
-  static const String _minimalPdf =
-      'https://raw.githubusercontent.com/py-pdf/sample-files/main/001-trivial/minimal-document.pdf';
+  static const String _sscJe2026OfficialPdf =
+      'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_adv_je_2026.pdf';
+  static const String _bceceLe2026ProspectusPdf =
+      'https://bceceboard.bihar.gov.in/pdf_Pros/PROS_BLE26.pdf';
+  static const String _surveyingPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1767338438_Basic%20Surveying.pdf';
+  static const String _concretePyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1767338321_Concrete%20Technology.pdf';
+  static const String _thermalPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1769762821_Thermal%20Engineering.pdf';
+  static const String _networkTheoryPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1769761772_Network%20Theory.pdf';
+  static const String _digitalElectronicsPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1797783582_DEM%282026%29.pdf';
+  static const String _basicMathPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1797940857_Basic%20Engineering%20Mathematics.pdf';
+  static const String _appliedChemPyqPdf =
+      'https://gpkaimur.ac.in/uploads/pyqs/1769763906_Applied%20chemistry.pdf';
 
   List<ExamTrack> getTracks() => _tracks;
 
@@ -208,27 +218,27 @@ class ExamPrepRepository {
     ],
     pdfs: <ExamReferencePdf>[
       ExamReferencePdf(
-        id: 'exam_ssc_je_syllabus_pdf',
-        title: 'SSC JE Official Syllabus Guide (Sample)',
-        category: 'Syllabus',
-        pdfUrl: _fourPagePdf,
-        fileSizeLabel: '24 KB',
-        year: 2025,
+        id: 'exam_ssc_je_official_2026',
+        title: 'SSC JE 2026 Official Notice & Syllabus',
+        category: 'Official Notice',
+        pdfUrl: _sscJe2026OfficialPdf,
+        fileSizeLabel: '3.3 MB',
+        year: 2026,
       ),
       ExamReferencePdf(
-        id: 'exam_ssc_je_pyq_paper1',
-        title: 'SSC JE Paper-I Revision Paper (Sample)',
+        id: 'exam_ssc_je_ce_surveying',
+        title: 'Core Civil PYQ: Basic Surveying (SBTE Bihar)',
         category: 'PYQ',
-        pdfUrl: _multiPagePdf,
-        fileSizeLabel: '1.0 MB',
-        year: 2024,
+        pdfUrl: _surveyingPyqPdf,
+        fileSizeLabel: '2.3 MB',
+        year: 2023,
       ),
       ExamReferencePdf(
-        id: 'exam_ssc_je_formula_sheet',
-        title: 'Quick Technical Formula Handbook (Sample)',
-        category: 'Formula Sheet',
-        pdfUrl: _pdfObjectSample,
-        fileSizeLabel: '18 KB',
+        id: 'exam_ssc_je_ee_network',
+        title: 'Core Electrical PYQ: Network Theory (SBTE Bihar)',
+        category: 'PYQ',
+        pdfUrl: _networkTheoryPyqPdf,
+        fileSizeLabel: '591 KB',
         year: 2025,
       ),
     ],
@@ -431,28 +441,28 @@ class ExamPrepRepository {
     ],
     pdfs: <ExamReferencePdf>[
       ExamReferencePdf(
-        id: 'exam_rrb_je_cbt1_guide',
-        title: 'RRB JE CBT-1 Strategy & Syllabus (Sample)',
-        category: 'Syllabus',
-        pdfUrl: _fourPagePdf,
-        fileSizeLabel: '24 KB',
-        year: 2025,
-      ),
-      ExamReferencePdf(
-        id: 'exam_rrb_je_cbt2_pyq',
-        title: 'RRB JE CBT-2 Practice Set (Sample)',
+        id: 'exam_rrb_je_me_thermal',
+        title: 'Core Mechanical PYQ: Thermal Engineering (SBTE Bihar)',
         category: 'PYQ',
-        pdfUrl: _orimiPdf,
-        fileSizeLabel: '20 KB',
-        year: 2024,
+        pdfUrl: _thermalPyqPdf,
+        fileSizeLabel: '1.2 MB',
+        year: 2025,
       ),
       ExamReferencePdf(
-        id: 'exam_rrb_je_science_notes',
-        title: 'General Science One-Liner Notes (Sample)',
-        category: 'Notes',
-        pdfUrl: _minimalPdf,
-        fileSizeLabel: '17 KB',
-        year: 2025,
+        id: 'exam_rrb_je_ce_concrete',
+        title: 'Core Civil PYQ: Concrete Technology (SBTE Bihar)',
+        category: 'PYQ',
+        pdfUrl: _concretePyqPdf,
+        fileSizeLabel: '2.1 MB',
+        year: 2023,
+      ),
+      ExamReferencePdf(
+        id: 'exam_rrb_je_ece_digital',
+        title: 'Core Electronics PYQ: Digital Electronics (2026)',
+        category: 'PYQ',
+        pdfUrl: _digitalElectronicsPyqPdf,
+        fileSizeLabel: '747 KB',
+        year: 2026,
       ),
     ],
   );
@@ -577,27 +587,27 @@ class ExamPrepRepository {
     ],
     pdfs: <ExamReferencePdf>[
       ExamReferencePdf(
-        id: 'exam_bcece_le_syllabus',
-        title: 'BCECE LE Full Syllabus & Pattern (Sample)',
-        category: 'Syllabus',
-        pdfUrl: _fourPagePdf,
-        fileSizeLabel: '24 KB',
-        year: 2025,
+        id: 'exam_bcece_le_official_2026',
+        title: 'BCECE (LE) 2026 Official Prospectus & Syllabus',
+        category: 'Official Prospectus',
+        pdfUrl: _bceceLe2026ProspectusPdf,
+        fileSizeLabel: '19.7 MB',
+        year: 2026,
       ),
       ExamReferencePdf(
-        id: 'exam_bcece_le_maths_pyq',
-        title: 'BCECE LE Maths & Mechanics Practice (Sample)',
+        id: 'exam_bcece_le_basic_math',
+        title: 'SBTE Basic Engineering Mathematics PYQ (2026)',
         category: 'PYQ',
-        pdfUrl: _multiPagePdf,
-        fileSizeLabel: '1.0 MB',
-        year: 2024,
+        pdfUrl: _basicMathPyqPdf,
+        fileSizeLabel: '844 KB',
+        year: 2026,
       ),
       ExamReferencePdf(
-        id: 'exam_bcece_le_english_notes',
-        title: 'Technical English Quick Sheet (Sample)',
-        category: 'Notes',
-        pdfUrl: _pdfObjectSample,
-        fileSizeLabel: '18 KB',
+        id: 'exam_bcece_le_applied_chem',
+        title: 'SBTE Applied Chemistry PYQ (2025)',
+        category: 'PYQ',
+        pdfUrl: _appliedChemPyqPdf,
+        fileSizeLabel: '1.3 MB',
         year: 2025,
       ),
     ],

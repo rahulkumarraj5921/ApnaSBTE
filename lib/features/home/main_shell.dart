@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_preferences_provider.dart';
+import '../../core/services/firebase_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/feature_placeholder_screen.dart';
 import '../onboarding/onboarding_screen.dart';
@@ -283,6 +284,8 @@ class _SettingsTab extends ConsumerWidget {
                 const _SectionHeading(title: 'Offline Storage'),
                 const SizedBox(height: AppSpacing.sm),
                 const _OfflinePdfCacheCard(),
+                const SizedBox(height: AppSpacing.sm),
+                const _FirebaseStatusCard(),
                 const SizedBox(height: AppSpacing.xl),
                 const _SectionHeading(title: 'Official SBTE Bihar Links'),
                 const SizedBox(height: AppSpacing.sm),
@@ -444,6 +447,40 @@ class _OfflinePdfCacheCard extends ConsumerWidget {
               )
             : null,
         onTap: hasFiles ? () => _confirmClearCache(context, ref) : null,
+      ),
+    );
+  }
+}
+
+class _FirebaseStatusCard extends StatelessWidget {
+  const _FirebaseStatusCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final ready = FirebaseService.isFirebaseReady;
+
+    return Card(
+      child: ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: ready
+                ? colorScheme.secondaryContainer
+                : colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            ready ? Icons.cloud_done_rounded : Icons.cloud_sync_rounded,
+            size: 20,
+            color: ready
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onPrimaryContainer,
+          ),
+        ),
+        title: const Text('Firebase Live Sync (apnasbte)'),
+        subtitle: Text(FirebaseService.shortStatus),
       ),
     );
   }

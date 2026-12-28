@@ -184,7 +184,7 @@ class _HolidaysScreenState extends ConsumerState<HolidaysScreen> {
                         const SizedBox(height: AppSpacing.lg),
                       ],
                     Text(
-                      'Tentative festival & academic dates may vary. Verify final closed dates with your institute circular.',
+                      'Source: Bihar Govt. Notification No. 3/H-01/2026-19063/SA (egazette.bihar.gov.in). Muslim festival dates are subject to moon sighting.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall,
                     ),
