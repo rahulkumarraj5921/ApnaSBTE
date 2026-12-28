@@ -1,0 +1,30 @@
+name: apna_sbte
+description: "Apna SBTE — Offline-first companion app for SBTE Bihar Diploma students (Semesters 1 to 6)."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  shared_preferences: ^2.5.3
+  # Pinned to 8.x to stay compatible with package:flutter/material.dart TextTheme.
+  # google_fonts 9.x migrated to standalone material_ui (Flutter 3.47+).
+  google_fonts: ^8.2.1
+  dio: ^5.8.0+1
+  # Note: Google discontinued flutter_markdown after 0.7.7+1 (drop-in
+  # actively maintained successor is flutter_markdown_plus if migrating later).
+  flutter_markdown: ^0.7.7+1
+  url_launcher: ^6.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
