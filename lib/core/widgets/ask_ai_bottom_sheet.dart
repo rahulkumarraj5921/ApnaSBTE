@@ -29,13 +29,14 @@ Future<void> showAskAiBottomSheet(
 }
 
 enum _QuickAiAction {
-  explainSimply('Explain Simply'),
-  examSixMark('Exam 6-Mark Answer'),
-  importantFormulas('Important Formulas'),
-  hinglish('Hinglish Explanation');
+  explainSimply('Explain Simply', 'simple'),
+  examSixMark('Exam 6-Mark Answer', 'exam_6_mark'),
+  importantFormulas('Important Formulas', 'formulas'),
+  hinglish('Hinglish Explanation', 'hinglish');
 
-  const _QuickAiAction(this.label);
+  const _QuickAiAction(this.label, this.apiMode);
   final String label;
+  final String apiMode;
 }
 
 /// Reusable modal sheet connected to a configurable `POST /api/ask-ai` backend.
@@ -63,8 +64,9 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
   final FocusNode _focusNode = FocusNode();
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 30),
+      // Generous timeouts to absorb Render free-tier cold starts.
+      connectTimeout: const Duration(seconds: 40),
+      receiveTimeout: const Duration(seconds: 45),
       headers: const <String, String>{
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -197,6 +199,7 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
         base.endsWith('/') ? base.substring(0, base.length - 1) : base;
     final endpoint = '$normalizedBase${AppConstants.askAiPath}';
 
+    final apiMode = _apiModeFor(_lastMode);
     try {
       final response = await _dio.post<Object?>(
         endpoint,
@@ -207,7 +210,7 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
           'topic': widget.topic,
           'branch': prefs.selectedBranch,
           'semester': prefs.selectedSemester,
-          'mode': _lastMode,
+          'mode': apiMode,
         },
       );
 
@@ -239,6 +242,15 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
         _errorMessage = 'Something went wrong while fetching the AI response.';
       });
     }
+  }
+
+  String _apiModeFor(String? labelOrMode) {
+    return switch (labelOrMode) {
+      'Exam 6-Mark Answer' || 'exam_6_mark' => 'exam_6_mark',
+      'Important Formulas' || 'formulas' => 'formulas',
+      'Hinglish Explanation' || 'hinglish' => 'hinglish',
+      _ => 'simple',
+    };
   }
 
   String? _extractAnswer(Object? data) {

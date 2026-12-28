@@ -1,0 +1,22 @@
+{
+  "name": "apna-sbte-backend",
+  "version": "1.0.0",
+  "description": "Secure Node.js Express backend for Apna SBTE (Live Gemini AI + Admin Notice Publisher).",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "firebase-admin": "^14.7.0"
+  }
+}

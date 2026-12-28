@@ -39,7 +39,7 @@ final class AppConstants {
   static const String appTagline =
       'All-in-One Companion for SBTE Bihar Diploma Students';
   static const String appVersion = '1.0.0';
-  static const String phaseLabel = 'Phase 6';
+  static const String phaseLabel = 'Phase 7';
 
   // Official SBTE Bihar URLs.
   static const String sbteHomeUrl = 'https://sbte.bihar.gov.in/';
@@ -47,7 +47,10 @@ final class AppConstants {
   static const String sbteOfficialLettersUrl =
       'https://sbte.bihar.gov.in/official-letters';
 
-  // Phase 2 configurable remote endpoints (leave empty until backend is deployed).
+  // Configurable remote endpoints.
+  // Paste your deployed Render backend URL below after deploying `backend/`
+  // (for example: 'https://apna-sbte-backend.onrender.com').
+  // Leave empty to use the built-in offline demo preview in AskAiBottomSheet.
   static const String syllabusRemoteBaseUrl = '';
   static const String aiBackendBaseUrl = '';
   static const String askAiPath = '/api/ask-ai';

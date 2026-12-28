@@ -27,6 +27,10 @@ key.properties
 .env
 .env.*
 !.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+backend/node_modules/
 
 # IDE & OS files
 .idea/
