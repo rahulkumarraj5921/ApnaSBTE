@@ -48,11 +48,9 @@ final class AppConstants {
       'https://sbte.bihar.gov.in/official-letters';
 
   // Configurable remote endpoints.
-  // Paste your deployed Render backend URL below after deploying `backend/`
-  // (for example: 'https://apna-sbte-backend.onrender.com').
-  // Leave empty to use the built-in offline demo preview in AskAiBottomSheet.
+  // Live Vercel Serverless backend (OpenRouter AI + optional Admin Notice Publisher).
   static const String syllabusRemoteBaseUrl = '';
-  static const String aiBackendBaseUrl = '';
+  static const String aiBackendBaseUrl = 'https://apna-sbte.vercel.app';
   static const String askAiPath = '/api/ask-ai';
 
   // Required unofficial affiliation disclaimer.
