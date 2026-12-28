@@ -1,73 +1,63 @@
-# Apna SBTE — Backend API (Free Render Tier)
+# Apna SBTE — Backend API (Vercel & Render Ready)
 
 Lightweight, secure Node.js + Express backend powering:
-- **`GET /api/health`** — Service status check (`aiConfigured`, `firebaseConfigured`).
-- **`POST /api/ask-ai`** — Live Gemini AI tutor responses (`simple`, `exam_6_mark`, `formulas`, `hinglish`), rate-limited to **20 req/hour/IP**.
+- **`GET /api/health`** — Service status (`aiProvider: "openrouter"`, `aiConfigured`, `model`, `firebaseConfigured`).
+- **`POST /api/ask-ai`** — Live OpenRouter AI tutor (`simple`, `exam_6_mark`, `formulas`, `hinglish`), rate-limited to **20 req/hour/IP**.
 - **`POST /api/admin/publish-notice`** — Secret-protected (`x-admin-secret`) publisher saving to Firestore `notices` and pushing to FCM topic `sbte_notices`.
 
----
-
-## 1. Get a Free Gemini API Key (Google AI Studio)
-
-1. Open https://aistudio.google.com/apikey and sign in with Google.
-2. Click **Create API key** → choose or create a free project.
-3. Copy the key (never commit it to GitHub or put it inside the Flutter app!).
+Uses Node 18+ built-in `fetch` directly — zero extra AI SDK dependency.
 
 ---
 
-## 2. Optional: Firebase Admin Credentials (`apnasbte`)
+## 1. Get a Free OpenRouter API Key
 
-Only needed if you want to use `POST /api/admin/publish-notice` (the AI endpoint works cleanly without this):
-
-1. Open Firebase Console → project **`apnasbte`** → **Project Settings** → **Service accounts**.
-2. Click **Generate new private key** → download the JSON file.
-3. Minify it into a single line (do **not** commit this file!).
+1. Open https://openrouter.ai/keys and sign in.
+2. Create an API key (never commit it to GitHub or embed it in the Flutter app!).
+3. Default model is **`google/gemma-4-31b-it:free`** (other live free options: `google/gemma-4-26b-a4b-it:free`, `openrouter/free`). Override anytime via `OPENROUTER_MODEL`.
 
 ---
 
-## 3. Deploy Free on Render (No Card Needed)
+## 2. Deploy on Vercel Serverless (Recommended — Free & Fast)
 
 1. Push this repository to GitHub.
-2. Sign in to https://render.com with GitHub.
-3. Click **New +** → **Web Service** → select your **`ApnaSBTE`** repo.
-   - *(Or click **New +** → **Blueprint** to auto-read `backend/render.yaml`.)*
-4. Configure:
-   - **Root Directory:** `backend`
-   - **Runtime:** `Node`
-   - **Instance Type:** `Free`
-   - **Build Command:** `npm install`
-   - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/health`
-5. Add Environment Variables under **Environment**:
-   - `GEMINI_API_KEY` = *(your Google AI Studio key)*
-   - `GEMINI_MODEL` = `gemini-2.5-flash`
-   - `ADMIN_SECRET` = *(a long random secret password you choose)*
-   - `FIREBASE_SERVICE_ACCOUNT_JSON` = *(optional single-line service account JSON)*
-   - `NODE_VERSION` = `22`
-6. Click **Create Web Service**. After ~1–2 minutes you'll get a URL like:
-   `https://apna-sbte-backend.onrender.com`
+2. Open https://vercel.com/new → import your **`ApnaSBTE`** repo.
+3. Set **Root Directory** to **`backend`** (Vercel automatically reads `backend/vercel.json`).
+4. Add Environment Variables:
+   - `OPENROUTER_API_KEY` = *(your OpenRouter API key)*
+   - `OPENROUTER_MODEL` = `google/gemma-4-31b-it:free` *(optional)*
+   - `APP_URL` = `https://apna-sbte.app` *(optional)*
+   - `ADMIN_SECRET` = *(optional strong secret for publishing notices)*
+   - `FIREBASE_SERVICE_ACCOUNT_JSON` = *(optional single-line Firebase service account JSON for `apnasbte`)*
+5. Click **Deploy**. Copy your deployment URL (e.g., `https://apna-sbte-backend.vercel.app`).
+
+---
+
+## 3. Alternative: Deploy Free on Render
+
+1. Open https://render.com → **New +** → **Web Service** → select **`ApnaSBTE`**.
+   - *(Or **Blueprint** using `backend/render.yaml`.)*
+2. Set **Root Directory** to `backend`, **Build Command** `npm install`, **Start Command** `npm start`, **Health Check Path** `/api/health`.
+3. Add `OPENROUTER_API_KEY` (plus optional `OPENROUTER_MODEL`, `APP_URL`, `ADMIN_SECRET`, `FIREBASE_SERVICE_ACCOUNT_JSON`).
 
 ---
 
 ## 4. Connect the Deployed URL to the Flutter App
 
-Open `lib/core/constants/app_constants.dart` and paste your Render URL (no trailing slash):
+Open `lib/core/constants/app_constants.dart` and set:
 
 ```dart
-static const String aiBackendBaseUrl = 'https://apna-sbte-backend.onrender.com';
+static const String aiBackendBaseUrl = 'https://apna-sbte-backend.vercel.app';
 ```
 
-Commit & push to `main` so GitHub Actions rebuilds the APK with live Gemini AI enabled.
-
-> **Free-tier tip:** Render sleeps free services after ~15 minutes of inactivity. The first request can take 20–40 seconds to wake up; `AskAiBottomSheet` already uses generous `40s / 45s` timeouts.
+Commit & push to `main` so GitHub Actions rebuilds the APK with live AI enabled.
 
 ---
 
-## 5. Local Testing
+## 5. Local Smoke Test
 
 ```bash
 cd backend
-cp .env.example .env   # fill GEMINI_API_KEY
+cp .env.example .env   # add OPENROUTER_API_KEY
 npm install
 npm start
 ```
@@ -75,13 +65,13 @@ npm start
 Test endpoints:
 
 ```bash
-curl https://apna-sbte-backend.onrender.com/api/health
+curl http://localhost:3000/api/health
 
-curl -X POST https://apna-sbte-backend.onrender.com/api/ask-ai \
+curl -X POST http://localhost:3000/api/ask-ai \
   -H "Content-Type: application/json" \
   -d '{"subject":"Hydraulics","topic":"Bernoulli theorem","question":"Explain Bernoulli theorem with assumptions","mode":"exam_6_mark"}'
 
-curl -X POST https://apna-sbte-backend.onrender.com/api/admin/publish-notice \
+curl -X POST http://localhost:3000/api/admin/publish-notice \
   -H "Content-Type: application/json" \
   -H "x-admin-secret: YOUR_ADMIN_SECRET" \
   -d '{"title":"Semester Exam Form Date Extended","category":"Exam","date":"2026-12-28","summary":"Updated last date details.","source_url":"https://sbte.bihar.gov.in/official-letters","is_important":true}'

@@ -6,12 +6,15 @@ const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
 const { rateLimit } = require('express-rate-limit');
-const { GoogleGenAI } = require('@google/genai');
 const admin = require('firebase-admin');
 
 const PORT = Number(process.env.PORT) || 3000;
-const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+const OPENROUTER_API_KEY = (process.env.OPENROUTER_API_KEY || '').trim();
+const OPENROUTER_MODEL = (
+  process.env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free'
+).trim();
+const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const APP_URL = (process.env.APP_URL || 'https://apna-sbte.app').trim();
 const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
 const CORS_ORIGIN = (process.env.CORS_ORIGIN || '*').trim();
 const NOTICES_TOPIC = 'sbte_notices';
@@ -56,16 +59,11 @@ if (rawServiceAccount) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Safe optional Google Gemini SDK initialization
-// ---------------------------------------------------------------------------
-let genAiClient = null;
-if (GEMINI_API_KEY) {
-  genAiClient = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-  console.log(`[Gemini] Configured with model "${GEMINI_MODEL}".`);
+if (OPENROUTER_API_KEY) {
+  console.log(`[OpenRouter] Configured with model "${OPENROUTER_MODEL}".`);
 } else {
   console.log(
-    '[Gemini] GEMINI_API_KEY not set — /api/ask-ai will return HTTP 503 until configured.'
+    '[OpenRouter] OPENROUTER_API_KEY not set — /api/ask-ai will return HTTP 503 until configured.'
   );
 }
 
@@ -74,7 +72,7 @@ if (GEMINI_API_KEY) {
 // ---------------------------------------------------------------------------
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', 1); // Required behind Render reverse proxy for accurate IP rate limiting
+app.set('trust proxy', 1); // Accurate client IP rate limiting behind Vercel / Render proxies
 
 app.use(
   cors({
@@ -168,19 +166,21 @@ app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'apna-sbte-backend',
-    aiConfigured: Boolean(GEMINI_API_KEY),
+    aiProvider: 'openrouter',
+    aiConfigured: Boolean(OPENROUTER_API_KEY),
+    model: OPENROUTER_MODEL,
     firebaseConfigured: Boolean(firebaseInitialized),
     timestamp: new Date().toISOString(),
   });
 });
 
 // ---------------------------------------------------------------------------
-// 2. Ask Gemini AI
+// 2. Ask AI via OpenRouter
 // ---------------------------------------------------------------------------
 app.post('/api/ask-ai', askAiLimiter, async (req, res) => {
-  if (!genAiClient) {
+  if (!OPENROUTER_API_KEY) {
     return res.status(503).json({
-      error: 'AI service is not configured on the server yet (GEMINI_API_KEY missing).',
+      error: 'AI service is not configured on the server yet (OPENROUTER_API_KEY missing).',
     });
   }
 
@@ -216,19 +216,49 @@ app.post('/api/ask-ai', askAiLimiter, async (req, res) => {
   if (subject) contextLines.push(`Subject: ${subject}`);
   if (topic) contextLines.push(`Topic: ${topic}`);
   contextLines.push(`Student Question: ${question}`);
+  const userPrompt = contextLines.join('\n');
+  const systemPrompt = buildSystemInstruction(mode);
 
   try {
-    const response = await genAiClient.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: contextLines.join('\n'),
-      config: {
-        systemInstruction: buildSystemInstruction(mode),
-        temperature: 0.4,
-        maxOutputTokens: 1200,
+    const upstreamResponse = await fetch(OPENROUTER_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': APP_URL,
+        'X-Title': 'Apna SBTE',
       },
+      body: JSON.stringify({
+        model: OPENROUTER_MODEL,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: 0.4,
+        max_tokens: 1200,
+      }),
+      signal: AbortSignal.timeout(35000),
     });
 
-    const answer = typeof response.text === 'string' ? response.text.trim() : '';
+    if (!upstreamResponse.ok) {
+      console.error(`[OpenRouter] Upstream HTTP ${upstreamResponse.status}`);
+      return res.status(502).json({
+        error: 'Failed to generate an AI answer right now. Please try again shortly.',
+      });
+    }
+
+    const payload = await upstreamResponse.json();
+    const rawContent = payload?.choices?.[0]?.message?.content;
+    const answer =
+      typeof rawContent === 'string'
+        ? rawContent.trim()
+        : Array.isArray(rawContent)
+          ? rawContent
+              .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+              .join('')
+              .trim()
+          : '';
+
     if (!answer) {
       return res.status(500).json({
         error: 'The AI returned an empty response. Please rephrase and try again.',
@@ -238,10 +268,10 @@ app.post('/api/ask-ai', askAiLimiter, async (req, res) => {
     return res.json({
       answer,
       mode,
-      model: GEMINI_MODEL,
+      model: typeof payload?.model === 'string' ? payload.model : OPENROUTER_MODEL,
     });
   } catch (err) {
-    console.error('[Gemini] Request failed:', err.message);
+    console.error('[OpenRouter] Request failed:', err.name || 'Error');
     return res.status(500).json({
       error: 'Failed to generate an AI answer right now. Please try again shortly.',
     });
@@ -341,7 +371,6 @@ app.post('/api/admin/publish-notice', async (req, res) => {
         },
       });
     } catch (fcmErr) {
-      // Do not fail publishing if FCM dispatch has a transient error.
       console.error('[FCM] Notification send failed:', fcmErr.message);
     }
 
@@ -376,6 +405,11 @@ app.use((err, _req, res, _next) => {
   return res.status(500).json({ error: 'Internal server error.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`[ApnaSBTE] Backend listening on port ${PORT}`);
-});
+// Export Express app for Vercel Serverless (`@vercel/node`), and listen locally / on Render.
+if (require.main === module && !process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`[ApnaSBTE] Backend listening on port ${PORT}`);
+  });
+}
+
+module.exports = app;
