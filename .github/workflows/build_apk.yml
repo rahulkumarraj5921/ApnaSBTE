@@ -187,6 +187,9 @@ jobs:
       - name: Analyze code
         run: flutter analyze --no-fatal-infos
 
+      - name: Run widget tests
+        run: flutter test
+
       - name: Build universal release APK
         run: flutter build apk --release --no-tree-shake-icons
 

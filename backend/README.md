@@ -13,7 +13,7 @@ Uses Node 18+ built-in `fetch` directly — zero extra AI SDK dependency.
 
 1. Open https://openrouter.ai/keys and sign in.
 2. Create an API key (never commit it to GitHub or embed it in the Flutter app!).
-3. Default model is **`google/gemma-4-31b-it:free`** (other live free options: `google/gemma-4-26b-a4b-it:free`, `openrouter/free`). Override anytime via `OPENROUTER_MODEL`.
+3. Default model is **`openrouter/free`** (auto-routes to live free models with automatic fallback to `nvidia/nemotron-3.5-super-vl:free`, `google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free`, `nvidia/nemotron-3.5-lightning:free`, `z-ai/glm-5.3:free`, and `recursive/flint-v1.1:free`). Override anytime via `OPENROUTER_MODEL`.
 
 ---
 
@@ -24,7 +24,7 @@ Uses Node 18+ built-in `fetch` directly — zero extra AI SDK dependency.
 3. Set **Root Directory** to **`backend`** (Vercel automatically reads `backend/vercel.json`).
 4. Add Environment Variables:
    - `OPENROUTER_API_KEY` = *(your OpenRouter API key)*
-   - `OPENROUTER_MODEL` = `google/gemma-4-31b-it:free` *(optional)*
+   - `OPENROUTER_MODEL` = `openrouter/free` *(optional)*
    - `APP_URL` = `https://apna-sbte.app` *(optional)*
    - `ADMIN_SECRET` = *(optional strong secret for publishing notices)*
    - `FIREBASE_SERVICE_ACCOUNT_JSON` = *(optional single-line Firebase service account JSON for `apnasbte`)*
@@ -46,7 +46,7 @@ Uses Node 18+ built-in `fetch` directly — zero extra AI SDK dependency.
 Open `lib/core/constants/app_constants.dart` and set:
 
 ```dart
-static const String aiBackendBaseUrl = 'https://apna-sbte-backend.vercel.app';
+static const String aiBackendBaseUrl = 'https://apna-sbte.vercel.app';
 ```
 
 Commit & push to `main` so GitHub Actions rebuilds the APK with live AI enabled.

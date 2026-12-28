@@ -11,18 +11,29 @@ const admin = require('firebase-admin');
 const PORT = Number(process.env.PORT) || 3000;
 const OPENROUTER_API_KEY = (process.env.OPENROUTER_API_KEY || '').trim();
 const OPENROUTER_MODEL = (
-  process.env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free'
+  process.env.OPENROUTER_MODEL || 'openrouter/free'
 ).trim();
 const FALLBACK_MODELS = Array.from(
   new Set([
     OPENROUTER_MODEL,
+    'openrouter/free',
+    'nvidia/nemotron-3.5-super-vl:free',
     'google/gemma-4-26b-a4b-it:free',
+    'google/gemma-4-31b-it:free',
     'nvidia/nemotron-3.5-lightning:free',
     'z-ai/glm-5.3:free',
-    'openrouter/free',
+    'recursive/flint-v1.1:free',
   ])
 );
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const PER_ATTEMPT_TIMEOUT_MS = 11000;
+const TOTAL_ASK_AI_BUDGET_MS = 28000;
+const MODEL_COOLDOWN_MS = 3 * 60 * 1000;
+
+// In-memory per-instance health hints (speed up warm serverless invocations).
+let lastWorkingModel = null;
+const modelCooldownUntil = new Map();
+const modelsRejectingReasoningOff = new Set();
 const APP_URL = (process.env.APP_URL || 'https://apna-sbte.app').trim();
 const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
 const CORS_ORIGIN = (process.env.CORS_ORIGIN || '*').trim();
@@ -140,7 +151,10 @@ function timingSafeSecretMatch(provided, expected) {
 function buildSystemInstruction(mode) {
   const base =
     'You are Apna SBTE AI, a friendly, accurate tutor for SBTE Bihar Polytechnic / Diploma Engineering students (Semesters 1 to 6, Civil, Mechanical, Electrical, Electronics, CSE, Automobile, AI & ML). ' +
-    'Format responses in clean Markdown with short headings, bullet points, and clear formulas. Stay concise, syllabus-focused, and easy to read on a mobile screen. Do not fabricate official exam dates or circulars.';
+    'Format responses in clean Markdown with short headings and bullet points so they read cleanly on a mobile screen. ' +
+    'Do NOT use LaTeX math delimiters like $...$, $$...$$, \\frac, or \\binom — write clean Unicode math instead (e.g., x², √x, ±, ×, ÷, ≤, ≥, π, θ, →, C(n, r), (a)/(b)) or plain code blocks for equations. ' +
+    'For short greetings (like "hi" or "hii"), reply concisely in 3-5 short bullet lines offering help with the given subject/topic. ' +
+    'Do not fabricate official exam dates or circulars.';
 
   switch (mode) {
     case 'exam_6_mark':
@@ -168,6 +182,211 @@ function buildSystemInstruction(mode) {
   }
 }
 
+function convertLatexFragment(expr) {
+  let out = expr.trim();
+  // Resolve simple \binom{a}{b} and \frac{a}{b} up to 2 nested passes.
+  for (let i = 0; i < 2; i++) {
+    out = out.replace(/\\binom\{([^{}]+)\}\{([^{}]+)\}/g, 'C($1, $2)');
+    out = out.replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)');
+    out = out.replace(/\\sqrt\{([^{}]+)\}/g, '√($1)');
+  }
+  const replacements = [
+    [/\\left|\\right/g, ''],
+    [/\\times(?![a-zA-Z])/g, '×'],
+    [/\\cdot(?![a-zA-Z])/g, '·'],
+    [/\\div(?![a-zA-Z])/g, '÷'],
+    [/\\pm(?![a-zA-Z])/g, '±'],
+    [/\\mp(?![a-zA-Z])/g, '∓'],
+    [/\\leq?(?![a-zA-Z])/g, '≤'],
+    [/\\geq?(?![a-zA-Z])/g, '≥'],
+    [/\\neq(?![a-zA-Z])/g, '≠'],
+    [/\\approx(?![a-zA-Z])/g, '≈'],
+    [/\\equiv(?![a-zA-Z])/g, '≡'],
+    [/\\propto(?![a-zA-Z])/g, '∝'],
+    [/\\infty(?![a-zA-Z])/g, '∞'],
+    [/\\(?:rightarrow|to)(?![a-zA-Z])/g, '→'],
+    [/\\leftarrow(?![a-zA-Z])/g, '←'],
+    [/\\Rightarrow(?![a-zA-Z])/g, '⇒'],
+    [/\\pi(?![a-zA-Z])/g, 'π'],
+    [/\\theta(?![a-zA-Z])/g, 'θ'],
+    [/\\alpha(?![a-zA-Z])/g, 'α'],
+    [/\\beta(?![a-zA-Z])/g, 'β'],
+    [/\\gamma(?![a-zA-Z])/g, 'γ'],
+    [/\\delta(?![a-zA-Z])/g, 'δ'],
+    [/\\Delta(?![a-zA-Z])/g, 'Δ'],
+    [/\\lambda(?![a-zA-Z])/g, 'λ'],
+    [/\\mu(?![a-zA-Z])/g, 'μ'],
+    [/\\sigma(?![a-zA-Z])/g, 'σ'],
+    [/\\omega(?![a-zA-Z])/g, 'ω'],
+    [/\\Omega(?![a-zA-Z])/g, 'Ω'],
+    [/\\sum(?![a-zA-Z])/g, '∑'],
+    [/\\int(?![a-zA-Z])/g, '∫'],
+    [/\\partial(?![a-zA-Z])/g, '∂'],
+    [/\\degree|\^\\circ/g, '°'],
+    [/\\text\{([^{}]+)\}/g, '$1'],
+    [/\\mathrm\{([^{}]+)\}/g, '$1'],
+    [/\^\{([^{}]+)\}/g, '^($1)'],
+    [/_\{([^{}]+)\}/g, '_$1'],
+  ];
+  for (const [pattern, replacement] of replacements) {
+    out = out.replace(pattern, replacement);
+  }
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+function sanitizeMarkdownForMobile(raw) {
+  if (!raw) return '';
+  // Preserve fenced code blocks untouched.
+  const segments = raw.split(/(```[\s\S]*?```)/g);
+  return segments
+    .map((segment, index) => {
+      if (index % 2 === 1) return segment;
+      let text = segment.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => {
+        return `\n${convertLatexFragment(expr)}\n`;
+      });
+      // Replace inline $...$ only when it looks like math (no edge spaces, never eats currency like `$100 ... $x$`).
+      text = text.replace(/\$([^\s$](?:[^$\n]{0,118}?[^\s$])?)\$/g, (match, expr) => {
+        const trimmed = expr.trim();
+        if (!trimmed || /^\d+(?:[.,]\d+)?$/.test(trimmed)) {
+          return match;
+        }
+        if (/[\\^_=+*/()]|^[a-zA-Z]$/.test(trimmed)) {
+          return convertLatexFragment(trimmed);
+        }
+        return match;
+      });
+      return text;
+    })
+    .join('')
+    .trim();
+}
+
+function getOrderedCandidates() {
+  const now = Date.now();
+  const baseOrder = Array.from(
+    new Set([
+      ...(lastWorkingModel ? [lastWorkingModel] : []),
+      ...FALLBACK_MODELS,
+    ])
+  );
+  const healthy = baseOrder.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+  return healthy.length > 0 ? healthy : baseOrder;
+}
+
+function markModelFailed(model, statusCode) {
+  const cooldownMs =
+    statusCode === 404 || statusCode === 400 ? 10 * 60 * 1000 : MODEL_COOLDOWN_MS;
+  modelCooldownUntil.set(model, Date.now() + cooldownMs);
+  if (lastWorkingModel === model) {
+    lastWorkingModel = null;
+  }
+}
+
+function extractOpenRouterAnswer(payload) {
+  const rawContent = payload?.choices?.[0]?.message?.content;
+  if (typeof rawContent === 'string') return rawContent.trim();
+  if (Array.isArray(rawContent)) {
+    return rawContent
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+async function callOpenRouterModel({
+  candidateModel,
+  systemPrompt,
+  userPrompt,
+  timeoutMs,
+  externalSignal,
+}) {
+  const useReasoningOff = !modelsRejectingReasoningOff.has(candidateModel);
+
+  const attempt = async (includeReasoningFlag) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error('timeout')), timeoutMs);
+    const onExternalAbort = () => controller.abort(externalSignal?.reason);
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timer);
+        const abortErr = new Error('aborted');
+        abortErr.name = 'AbortError';
+        throw abortErr;
+      }
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const body = {
+      model: candidateModel,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.4,
+      max_tokens: includeReasoningFlag ? 1200 : 1500,
+    };
+    if (includeReasoningFlag) {
+      body.reasoning = { enabled: false };
+    }
+
+    try {
+      const upstreamResponse = await fetch(OPENROUTER_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': APP_URL,
+          'X-Title': 'Apna SBTE',
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      return upstreamResponse;
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+  };
+
+  let upstreamResponse = await attempt(useReasoningOff);
+
+  // If a model rejects `reasoning: { enabled: false }`, remember it and retry immediately without it.
+  if (upstreamResponse.status === 400 && useReasoningOff) {
+    await upstreamResponse.body?.cancel().catch(() => {});
+    modelsRejectingReasoningOff.add(candidateModel);
+    console.log(
+      `[OpenRouter] Model ${candidateModel} rejected reasoning.enabled=false; retrying without it.`
+    );
+    upstreamResponse = await attempt(false);
+  }
+
+  if (!upstreamResponse.ok) {
+    await upstreamResponse.body?.cancel().catch(() => {});
+    const err = new Error(`upstream_http_${upstreamResponse.status}`);
+    err.upstreamStatus = upstreamResponse.status;
+    throw err;
+  }
+
+  const payload = await upstreamResponse.json();
+  const rawAnswer = extractOpenRouterAnswer(payload);
+  if (!rawAnswer) {
+    const err = new Error('empty_answer');
+    err.code = 'empty_answer';
+    throw err;
+  }
+
+  return {
+    answer: sanitizeMarkdownForMobile(rawAnswer),
+    model:
+      typeof payload?.model === 'string' && payload.model.trim()
+        ? payload.model.trim()
+        : candidateModel,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 0. Root Info (keeps Vercel deployment preview clean)
 // ---------------------------------------------------------------------------
@@ -190,6 +409,8 @@ app.get('/api/health', (_req, res) => {
     aiProvider: 'openrouter',
     aiConfigured: Boolean(OPENROUTER_API_KEY),
     model: OPENROUTER_MODEL,
+    lastWorkingModel,
+    fallbackCount: FALLBACK_MODELS.length,
     firebaseConfigured: Boolean(firebaseInitialized),
     timestamp: new Date().toISOString(),
   });
@@ -240,80 +461,101 @@ app.post('/api/ask-ai', askAiLimiter, async (req, res) => {
   const userPrompt = contextLines.join('\n');
   const systemPrompt = buildSystemInstruction(mode);
 
+  const startedAt = Date.now();
+  const candidates = getOrderedCandidates();
   let lastUpstreamStatus = 0;
   let lastErrorCode = '';
+  let sawAuthError = 0;
+  let sawTimeout = false;
 
-  for (const candidateModel of FALLBACK_MODELS) {
+  // Execute in fast waves: primary first, then 2-way parallel hedges within total budget.
+  const waves = [];
+  if (candidates.length > 0) {
+    waves.push([candidates[0]]);
+    for (let i = 1; i < candidates.length; i += 2) {
+      waves.push(candidates.slice(i, i + 2));
+    }
+  }
+
+  for (const wave of waves) {
+    const remainingMs = TOTAL_ASK_AI_BUDGET_MS - (Date.now() - startedAt);
+    if (remainingMs < 1500) {
+      sawTimeout = true;
+      break;
+    }
+
+    const waveController = new AbortController();
+    const timeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingMs);
+
     try {
-      const upstreamResponse = await fetch(OPENROUTER_ENDPOINT, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': APP_URL,
-          'X-Title': 'Apna SBTE',
-        },
-        body: JSON.stringify({
-          model: candidateModel,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt },
-          ],
-          temperature: 0.4,
-          max_tokens: 1200,
-        }),
-        signal: AbortSignal.timeout(25000),
-      });
+      const winner = await Promise.any(
+        wave.map(async (candidateModel) => {
+          const t0 = Date.now();
+          try {
+            const result = await callOpenRouterModel({
+              candidateModel,
+              systemPrompt,
+              userPrompt,
+              timeoutMs,
+              externalSignal: waveController.signal,
+            });
+            console.log(
+              `[OpenRouter] OK via ${candidateModel} (served: ${result.model}) in ${Date.now() - t0}ms`
+            );
+            return result;
+          } catch (err) {
+            if (!waveController.signal.aborted) {
+              const status = err?.upstreamStatus || 0;
+              const code = err?.code || err?.name || 'Error';
+              if (status) {
+                lastUpstreamStatus = status;
+                if (status === 401 || status === 403) sawAuthError = status;
+              } else {
+                lastErrorCode = code;
+                if (code === 'AbortError' || code === 'TimeoutError') {
+                  sawTimeout = true;
+                }
+              }
+              markModelFailed(candidateModel, status);
+              console.error(
+                `[OpenRouter] FAIL ${candidateModel} (${status || code}) in ${Date.now() - t0}ms`
+              );
+            }
+            throw err;
+          }
+        })
+      );
 
-      if (!upstreamResponse.ok) {
-        lastUpstreamStatus = upstreamResponse.status;
-        console.error(
-          `[OpenRouter] Model ${candidateModel} returned HTTP ${upstreamResponse.status}`
-        );
-        // Stop immediately on auth errors (retrying other models will fail identically).
-        if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
-          return res.status(502).json({
-            error:
-              'AI API key was rejected by OpenRouter. Please verify OPENROUTER_API_KEY in Vercel settings.',
-            upstreamStatus: upstreamResponse.status,
-          });
-        }
-        continue;
-      }
-
-      const payload = await upstreamResponse.json();
-      const rawContent = payload?.choices?.[0]?.message?.content;
-      const answer =
-        typeof rawContent === 'string'
-          ? rawContent.trim()
-          : Array.isArray(rawContent)
-            ? rawContent
-                .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-                .join('')
-                .trim()
-            : '';
-
-      if (!answer) {
-        lastErrorCode = 'empty_answer';
-        console.error(`[OpenRouter] Model ${candidateModel} returned empty content`);
-        continue;
-      }
-
+      // Cancel any slower hedged sibling still in flight.
+      waveController.abort(new Error('winner_selected'));
+      lastWorkingModel = winner.model;
+      modelCooldownUntil.delete(winner.model);
       return res.json({
-        answer,
+        answer: winner.answer,
         mode,
-        model:
-          typeof payload?.model === 'string' ? payload.model : candidateModel,
+        model: winner.model,
       });
-    } catch (err) {
-      lastErrorCode = err?.name || 'Error';
-      console.error(`[OpenRouter] Model ${candidateModel} failed: ${lastErrorCode}`);
+    } catch {
+      waveController.abort(new Error('wave_failed'));
+      if (sawAuthError) {
+        return res.status(502).json({
+          error:
+            'AI API key was rejected by OpenRouter. Please verify OPENROUTER_API_KEY in Vercel settings.',
+          upstreamStatus: sawAuthError,
+        });
+      }
     }
   }
 
   if (lastUpstreamStatus === 429) {
     return res.status(429).json({
       error: 'Free AI models are busy right now. Please try again in a minute.',
+    });
+  }
+  if (sawTimeout && !lastUpstreamStatus) {
+    return res.status(504).json({
+      error: 'AI models took too long to respond. Please tap Retry in a few seconds.',
+      code: 'timeout',
     });
   }
   return res.status(502).json({

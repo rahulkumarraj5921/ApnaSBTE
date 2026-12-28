@@ -47,7 +47,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. Verify navigation to Home and saved onboarding preferences.
-      expect(find.text('Latest SBTE Notice'), findsOneWidget);
+      expect(find.text('View Notice Board'), findsOneWidget);
       expect(find.text('SBTE Syllabus'), findsOneWidget);
       expect(find.text('0% completed'), findsOneWidget);
       expect(prefs.getBool(AppConstants.prefOnboardingCompletedKey), isTrue);
@@ -99,7 +99,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Skips Onboarding and reflects 1/80 topics (~1%) on Home.
-      expect(find.text('Latest SBTE Notice'), findsOneWidget);
+      expect(find.text('View Notice Board'), findsOneWidget);
       expect(find.text('1% completed'), findsOneWidget);
 
       await tester.tap(find.text('SBTE Syllabus'));

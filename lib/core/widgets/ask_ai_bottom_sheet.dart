@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,9 +66,9 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
   final FocusNode _focusNode = FocusNode();
   final Dio _dio = Dio(
     BaseOptions(
-      // Generous timeouts to absorb Render free-tier cold starts.
-      connectTimeout: const Duration(seconds: 40),
-      receiveTimeout: const Duration(seconds: 45),
+      // Covers cold starts and backend fallback waves comfortably.
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 55),
       headers: const <String, String>{
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -75,10 +77,12 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
   );
 
   CancelToken? _cancelToken;
+  Timer? _slowLoadingTimer;
   _QuickAiAction? _selectedAction;
   String? _answerMarkdown;
   String? _errorMessage;
   bool _isLoading = false;
+  bool _isSlowLoading = false;
   bool _isDemoResponse = false;
   String? _lastSubmittedQuestion;
   String? _lastMode;
@@ -106,6 +110,7 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
 
   @override
   void dispose() {
+    _slowLoadingTimer?.cancel();
     _cancelToken?.cancel('Bottom sheet closed');
     _questionController
       ..removeListener(_onInputChanged)
@@ -163,14 +168,23 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
   Future<void> _submitQuestion(String rawQuestion, {String? mode}) async {
     final question = rawQuestion.trim();
     if (question.isEmpty) return;
+    if (question.length > 1200) {
+      setState(() {
+        _errorMessage =
+            'Please keep your question under 1200 characters and try again.';
+      });
+      return;
+    }
 
     _focusNode.unfocus();
+    _slowLoadingTimer?.cancel();
     _cancelToken?.cancel('Superseded by new question');
     final token = CancelToken();
     _cancelToken = token;
 
     setState(() {
       _isLoading = true;
+      _isSlowLoading = false;
       _errorMessage = null;
       _lastSubmittedQuestion = question;
       _lastMode = mode ?? _selectedAction?.label ?? 'Custom Question';
@@ -193,6 +207,11 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
       return;
     }
 
+    _slowLoadingTimer = Timer(const Duration(seconds: 6), () {
+      if (!mounted || token.isCancelled || !_isLoading) return;
+      setState(() => _isSlowLoading = true);
+    });
+
     final prefs = ref.read(appPreferencesProvider);
     final base = AppConstants.aiBackendBaseUrl.trim();
     final normalizedBase =
@@ -200,25 +219,54 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
     final endpoint = '$normalizedBase${AppConstants.askAiPath}';
 
     final apiMode = _apiModeFor(_lastMode);
+    final payload = <String, Object?>{
+      'question': question,
+      'subject': widget.subject,
+      'topic': widget.topic,
+      'branch': prefs.selectedBranch,
+      'semester': prefs.selectedSemester,
+      'mode': apiMode,
+    };
+
     try {
-      final response = await _dio.post<Object?>(
-        endpoint,
-        cancelToken: token,
-        data: <String, Object?>{
-          'question': question,
-          'subject': widget.subject,
-          'topic': widget.topic,
-          'branch': prefs.selectedBranch,
-          'semester': prefs.selectedSemester,
-          'mode': apiMode,
-        },
-      );
+      Response<Object?>? response;
+      DioException? lastError;
+
+      // Retry once automatically on transient network/socket hiccups.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          response = await _dio.post<Object?>(
+            endpoint,
+            cancelToken: token,
+            data: payload,
+          );
+          lastError = null;
+          break;
+        } on DioException catch (e) {
+          if (CancelToken.isCancel(e) || token.isCancelled) rethrow;
+          lastError = e;
+          final isTransient = e.type == DioExceptionType.unknown ||
+              e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.connectionTimeout;
+          if (!isTransient || attempt == 1) {
+            rethrow;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+          if (!mounted || token.isCancelled) return;
+        }
+      }
+
+      if (response == null) {
+        if (lastError != null) throw lastError;
+        return;
+      }
 
       if (!mounted || token.isCancelled) return;
       final markdown = _extractAnswer(response.data);
       if (markdown == null || markdown.trim().isEmpty) {
         setState(() {
           _isLoading = false;
+          _isSlowLoading = false;
           _errorMessage = 'Received an empty response from the AI service.';
         });
         return;
@@ -226,6 +274,7 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
 
       setState(() {
         _isLoading = false;
+        _isSlowLoading = false;
         _isDemoResponse = false;
         _answerMarkdown = markdown;
       });
@@ -233,14 +282,18 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
       if (CancelToken.isCancel(e) || !mounted) return;
       setState(() {
         _isLoading = false;
+        _isSlowLoading = false;
         _errorMessage = _friendlyDioError(e);
       });
     } catch (_) {
       if (!mounted || token.isCancelled) return;
       setState(() {
         _isLoading = false;
+        _isSlowLoading = false;
         _errorMessage = 'Something went wrong while fetching the AI response.';
       });
+    } finally {
+      _slowLoadingTimer?.cancel();
     }
   }
 
@@ -262,17 +315,34 @@ class _AskAiBottomSheetState extends ConsumerState<AskAiBottomSheet> {
     return null;
   }
 
+  String? _extractServerError(Object? data) {
+    if (data is Map<Object?, Object?>) {
+      final raw = data['error'];
+      if (raw is String && raw.trim().isNotEmpty) {
+        final msg = raw.trim();
+        return msg.length > 220 ? '${msg.substring(0, 217)}...' : msg;
+      }
+    }
+    return null;
+  }
+
   String _friendlyDioError(DioException error) {
+    final serverMessage = _extractServerError(error.response?.data);
     return switch (error.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||
       DioExceptionType.receiveTimeout =>
-        'Request timed out. Check your connection and try again.',
+        'Request timed out. The free AI tutor is busy — please tap Retry.',
       DioExceptionType.connectionError =>
         'Could not reach the AI backend. Please verify your internet connection.',
+      DioExceptionType.badCertificate =>
+        'Secure connection failed. Please check your device date/time and network.',
       DioExceptionType.badResponse =>
-        'AI server returned an error (${error.response?.statusCode ?? 'unknown'}).',
-      _ => 'Unable to get an answer right now. Please try again.',
+        serverMessage ??
+            'AI server returned an error (${error.response?.statusCode ?? 'unknown'}).',
+      _ =>
+        serverMessage ??
+            'Network connection was interrupted. Please check internet and tap Retry.',
     };
   }
 
@@ -546,7 +616,7 @@ Tip: Maintain a 1-page formula sheet per unit before semester exams.
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
-                                'Connect your free Gemini backend in Phase 7 for live AI answers',
+                                'Connect your free OpenRouter AI backend to enable live AI answers.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colorScheme.onSecondaryContainer,
                                   fontWeight: FontWeight.w600,
@@ -568,7 +638,10 @@ Tip: Maintain a 1-page formula sheet per unit before semester exams.
                             const CircularProgressIndicator(),
                             const SizedBox(height: AppSpacing.md),
                             Text(
-                              'Preparing explanation...',
+                              _isSlowLoading
+                                  ? 'Still waiting for AI tutor (free model can take a few seconds)...'
+                                  : 'Preparing explanation...',
+                              textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
