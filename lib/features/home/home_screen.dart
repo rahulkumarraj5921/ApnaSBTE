@@ -6,6 +6,7 @@ import '../../core/providers/app_preferences_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/feature_placeholder_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../pyqs/screens/pyqs_screen.dart';
 import '../syllabus/providers/syllabus_provider.dart';
 import '../syllabus/screens/syllabus_screen.dart';
 
@@ -308,10 +309,14 @@ class HomeScreen extends ConsumerWidget {
   const HomeScreen({
     super.key,
     this.onOpenSyllabus,
+    this.onOpenPyqs,
   });
 
   /// Optional callback invoked when the user taps the SBTE Syllabus card.
   final VoidCallback? onOpenSyllabus;
+
+  /// Optional callback invoked when the user taps the Offline PYQs card.
+  final VoidCallback? onOpenPyqs;
 
   void _openFeature(BuildContext context, _HomeFeatureItem item) {
     if (item.title == 'SBTE Syllabus') {
@@ -322,6 +327,22 @@ class HomeScreen extends ConsumerWidget {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SyllabusScreen(
+            showBackButton: true,
+            onChangeBranchSemester: () => showBranchSemesterSheet(context),
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (item.title == 'Offline PYQs') {
+      if (onOpenPyqs != null) {
+        onOpenPyqs!();
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PyqsScreen(
             showBackButton: true,
             onChangeBranchSemester: () => showBranchSemesterSheet(context),
           ),

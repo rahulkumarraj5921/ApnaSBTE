@@ -6,6 +6,8 @@ import '../../core/providers/app_preferences_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/feature_placeholder_screen.dart';
 import '../onboarding/onboarding_screen.dart';
+import '../pyqs/providers/pyq_provider.dart';
+import '../pyqs/screens/pyqs_screen.dart';
 import '../syllabus/screens/syllabus_screen.dart';
 import 'home_screen.dart';
 
@@ -27,24 +29,15 @@ class _MainShellState extends State<MainShell> {
     _pages = <Widget>[
       HomeScreen(
         onOpenSyllabus: () => _onDestinationSelected(1),
+        onOpenPyqs: () => _onDestinationSelected(2),
       ),
       SyllabusScreen(
         showBackButton: false,
         onChangeBranchSemester: () => showBranchSemesterSheet(context),
       ),
-      const FeaturePlaceholderScreen(
-        title: 'Offline PYQs',
-        subtitle: 'Previous year papers',
-        description:
-            'Previous year diploma question papers organized by branch, semester, and subject will appear here.',
-        icon: Icons.description_rounded,
-        useTealAccent: true,
+      PyqsScreen(
         showBackButton: false,
-        upcomingHighlights: [
-          'Fast offline viewing once papers are saved',
-          'Year-wise filters and subject search',
-          'Bookmark frequently repeated exam questions',
-        ],
+        onChangeBranchSemester: () => showBranchSemesterSheet(context),
       ),
       const FeaturePlaceholderScreen(
         title: 'Student Tools',
@@ -299,6 +292,10 @@ class _SettingsTab extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
+                const _SectionHeading(title: 'Offline Storage'),
+                const SizedBox(height: AppSpacing.sm),
+                const _OfflinePdfCacheCard(),
+                const SizedBox(height: AppSpacing.xl),
                 const _SectionHeading(title: 'Official SBTE Bihar Links'),
                 const SizedBox(height: AppSpacing.sm),
                 Card(
@@ -369,6 +366,96 @@ class _SettingsTab extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _OfflinePdfCacheCard extends ConsumerWidget {
+  const _OfflinePdfCacheCard();
+
+  Future<void> _confirmClearCache(BuildContext context, WidgetRef ref) async {
+    final pyqState = ref.read(pyqProvider);
+    if (pyqState.downloadedCount == 0) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Clear PDF Cache?'),
+        content: Text(
+          'Delete ${pyqState.storageSummary} from offline storage? You can re-download any paper anytime.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Clear Cache'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+    try {
+      await ref.read(pyqProvider.notifier).clearAllCachedPdfs();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Offline PDF cache cleared'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Could not clear cached PDFs.'),
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final pyqState = ref.watch(pyqProvider);
+    final hasFiles = pyqState.downloadedCount > 0;
+
+    return Card(
+      child: ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(
+            Icons.storage_rounded,
+            size: 20,
+            color: colorScheme.onSecondaryContainer,
+          ),
+        ),
+        title: const Text('Offline Storage / Clear PDF Cache'),
+        subtitle: Text(pyqState.storageSummary),
+        trailing: hasFiles
+            ? IconButton(
+                tooltip: 'Clear PDF cache',
+                onPressed: () => _confirmClearCache(context, ref),
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: colorScheme.error,
+                ),
+              )
+            : null,
+        onTap: hasFiles ? () => _confirmClearCache(context, ref) : null,
       ),
     );
   }

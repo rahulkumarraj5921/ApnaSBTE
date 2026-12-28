@@ -20,6 +20,16 @@ dependencies:
   # actively maintained successor is flutter_markdown_plus if migrating later).
   flutter_markdown: ^0.7.7+1
   url_launcher: ^6.3.1
+  # Capped below 2.1.7 (requires Flutter 3.47+) for Flutter 3.44 compatibility.
+  path_provider: '>=2.1.5 <2.1.7'
+  # Pinned to 35.1.43 (last release before Syncfusion migrated UI packages to
+  # standalone material_ui in 35.1.46+).
+  syncfusion_flutter_pdfviewer: 35.1.43
+
+dependency_overrides:
+  # Prevent transitive resolution to 35.1.46+/35.2.x which depend on material_ui.
+  syncfusion_flutter_core: 35.1.43
+  syncfusion_flutter_signaturepad: 35.1.43
 
 dev_dependencies:
   flutter_test:
