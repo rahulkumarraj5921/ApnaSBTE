@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/feature_placeholder_screen.dart';
 import '../attendance/providers/attendance_provider.dart';
 import '../attendance/screens/attendance_screen.dart';
 import '../calculator/providers/calculator_provider.dart';
 import '../calculator/screens/calculator_screen.dart';
+import '../exam_prep/screens/exam_prep_hub_screen.dart';
 import '../holidays/screens/holidays_screen.dart';
 import '../notices/screens/notice_board_screen.dart';
 import '../results/screens/sbte_result_screen.dart';
@@ -126,22 +126,8 @@ class ToolsHubScreen extends ConsumerWidget {
                       _UpcomingTile(
                         icon: Icons.emoji_events_rounded,
                         title: 'JE / LE Exam Prep',
-                        subtitle: 'SSC JE, RRB JE, and BCECE LE (Phase 6)',
-                        onTap: () => _push(
-                          context,
-                          const FeaturePlaceholderScreen(
-                            title: 'JE / LE Exam Prep',
-                            subtitle: 'SSC JE, RRB JE, BCECE LE',
-                            description:
-                                'Structured revision hub for diploma students targeting Junior Engineer and Lateral Entry exams.',
-                            icon: Icons.emoji_events_rounded,
-                            useTealAccent: true,
-                            upcomingHighlights: [
-                              'Syllabus overview for SSC JE, RRB JE, and BCECE LE',
-                              'Formula sheets and core branch revision notes',
-                            ],
-                          ),
-                        ),
+                        subtitle: 'SSC JE, RRB JE, and BCECE LE',
+                        onTap: () => _push(context, const ExamPrepHubScreen()),
                       ),
                     ],
                   ),

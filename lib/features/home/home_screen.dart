@@ -8,6 +8,8 @@ import '../../core/widgets/feature_placeholder_screen.dart';
 import '../attendance/providers/attendance_provider.dart';
 import '../attendance/screens/attendance_screen.dart';
 import '../calculator/screens/calculator_screen.dart';
+import '../exam_prep/providers/exam_prep_provider.dart';
+import '../exam_prep/screens/exam_prep_hub_screen.dart';
 import '../holidays/screens/holidays_screen.dart';
 import '../notices/models/notice_model.dart';
 import '../notices/providers/notice_provider.dart';
@@ -414,6 +416,15 @@ class HomeScreen extends ConsumerWidget {
       return;
     }
 
+    if (item.title == 'JE / LE Exam Prep') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const ExamPrepHubScreen(),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FeaturePlaceholderScreen(
@@ -459,6 +470,10 @@ class HomeScreen extends ConsumerWidget {
     final prefs = ref.watch(appPreferencesProvider);
     final syllabusProgress = ref.watch(overallSyllabusProgressProvider);
     final attendanceSubtitle = ref.watch(attendanceProvider).homeSubtitle;
+    final examPrepProgress = ref.watch(overallExamPrepProgressProvider);
+    final examPrepSubtitle = examPrepProgress.completed > 0
+        ? '${examPrepProgress.percent}% prep done'
+        : 'SSC JE, RRB JE, BCECE LE';
     final latestNotice = ref.watch(latestNoticeProvider);
     final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -554,6 +569,7 @@ class HomeScreen extends ConsumerWidget {
                         features: _kDashboardFeatures,
                         syllabusSubtitle: syllabusProgress.shortCompletedLabel,
                         attendanceSubtitle: attendanceSubtitle,
+                        examPrepSubtitle: examPrepSubtitle,
                         onFeatureTap: (item) => _openFeature(context, item),
                       ),
                       const SizedBox(height: AppSpacing.xl),
@@ -772,12 +788,14 @@ class _ResponsiveFeatureGrid extends StatelessWidget {
     required this.features,
     required this.syllabusSubtitle,
     required this.attendanceSubtitle,
+    required this.examPrepSubtitle,
     required this.onFeatureTap,
   });
 
   final List<_HomeFeatureItem> features;
   final String syllabusSubtitle;
   final String attendanceSubtitle;
+  final String examPrepSubtitle;
   final ValueChanged<_HomeFeatureItem> onFeatureTap;
 
   String _subtitleFor(_HomeFeatureItem item) {
@@ -786,6 +804,9 @@ class _ResponsiveFeatureGrid extends StatelessWidget {
     }
     if (item.title == 'Attendance Tracker') {
       return attendanceSubtitle;
+    }
+    if (item.title == 'JE / LE Exam Prep') {
+      return examPrepSubtitle;
     }
     return item.subtitle;
   }
