@@ -13,6 +13,15 @@ const OPENROUTER_API_KEY = (process.env.OPENROUTER_API_KEY || '').trim();
 const OPENROUTER_MODEL = (
   process.env.OPENROUTER_MODEL || 'google/gemma-4-31b-it:free'
 ).trim();
+const FALLBACK_MODELS = Array.from(
+  new Set([
+    OPENROUTER_MODEL,
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3.5-lightning:free',
+    'z-ai/glm-5.3:free',
+    'openrouter/free',
+  ])
+);
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const APP_URL = (process.env.APP_URL || 'https://apna-sbte.app').trim();
 const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
@@ -160,6 +169,18 @@ function buildSystemInstruction(mode) {
 }
 
 // ---------------------------------------------------------------------------
+// 0. Root Info (keeps Vercel deployment preview clean)
+// ---------------------------------------------------------------------------
+app.get('/', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'apna-sbte-backend',
+    health: '/api/health',
+    askAi: 'POST /api/ask-ai',
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 1. Health Check
 // ---------------------------------------------------------------------------
 app.get('/api/health', (_req, res) => {
@@ -219,63 +240,87 @@ app.post('/api/ask-ai', askAiLimiter, async (req, res) => {
   const userPrompt = contextLines.join('\n');
   const systemPrompt = buildSystemInstruction(mode);
 
-  try {
-    const upstreamResponse = await fetch(OPENROUTER_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${OPENROUTER_API_KEY}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer': APP_URL,
-        'X-Title': 'Apna SBTE',
-      },
-      body: JSON.stringify({
-        model: OPENROUTER_MODEL,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.4,
-        max_tokens: 1200,
-      }),
-      signal: AbortSignal.timeout(35000),
-    });
+  let lastUpstreamStatus = 0;
+  let lastErrorCode = '';
 
-    if (!upstreamResponse.ok) {
-      console.error(`[OpenRouter] Upstream HTTP ${upstreamResponse.status}`);
-      return res.status(502).json({
-        error: 'Failed to generate an AI answer right now. Please try again shortly.',
+  for (const candidateModel of FALLBACK_MODELS) {
+    try {
+      const upstreamResponse = await fetch(OPENROUTER_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${OPENROUTER_API_KEY}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': APP_URL,
+          'X-Title': 'Apna SBTE',
+        },
+        body: JSON.stringify({
+          model: candidateModel,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.4,
+          max_tokens: 1200,
+        }),
+        signal: AbortSignal.timeout(25000),
       });
-    }
 
-    const payload = await upstreamResponse.json();
-    const rawContent = payload?.choices?.[0]?.message?.content;
-    const answer =
-      typeof rawContent === 'string'
-        ? rawContent.trim()
-        : Array.isArray(rawContent)
-          ? rawContent
-              .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-              .join('')
-              .trim()
-          : '';
+      if (!upstreamResponse.ok) {
+        lastUpstreamStatus = upstreamResponse.status;
+        console.error(
+          `[OpenRouter] Model ${candidateModel} returned HTTP ${upstreamResponse.status}`
+        );
+        // Stop immediately on auth errors (retrying other models will fail identically).
+        if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
+          return res.status(502).json({
+            error:
+              'AI API key was rejected by OpenRouter. Please verify OPENROUTER_API_KEY in Vercel settings.',
+            upstreamStatus: upstreamResponse.status,
+          });
+        }
+        continue;
+      }
 
-    if (!answer) {
-      return res.status(500).json({
-        error: 'The AI returned an empty response. Please rephrase and try again.',
+      const payload = await upstreamResponse.json();
+      const rawContent = payload?.choices?.[0]?.message?.content;
+      const answer =
+        typeof rawContent === 'string'
+          ? rawContent.trim()
+          : Array.isArray(rawContent)
+            ? rawContent
+                .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+                .join('')
+                .trim()
+            : '';
+
+      if (!answer) {
+        lastErrorCode = 'empty_answer';
+        console.error(`[OpenRouter] Model ${candidateModel} returned empty content`);
+        continue;
+      }
+
+      return res.json({
+        answer,
+        mode,
+        model:
+          typeof payload?.model === 'string' ? payload.model : candidateModel,
       });
+    } catch (err) {
+      lastErrorCode = err?.name || 'Error';
+      console.error(`[OpenRouter] Model ${candidateModel} failed: ${lastErrorCode}`);
     }
+  }
 
-    return res.json({
-      answer,
-      mode,
-      model: typeof payload?.model === 'string' ? payload.model : OPENROUTER_MODEL,
-    });
-  } catch (err) {
-    console.error('[OpenRouter] Request failed:', err.name || 'Error');
-    return res.status(500).json({
-      error: 'Failed to generate an AI answer right now. Please try again shortly.',
+  if (lastUpstreamStatus === 429) {
+    return res.status(429).json({
+      error: 'Free AI models are busy right now. Please try again in a minute.',
     });
   }
+  return res.status(502).json({
+    error: 'Failed to generate an AI answer right now. Please try again shortly.',
+    ...(lastUpstreamStatus ? { upstreamStatus: lastUpstreamStatus } : {}),
+    ...(lastErrorCode ? { code: lastErrorCode } : {}),
+  });
 });
 
 // ---------------------------------------------------------------------------
