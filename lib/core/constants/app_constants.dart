@@ -39,7 +39,7 @@ final class AppConstants {
   static const String appTagline =
       'All-in-One Companion for SBTE Bihar Diploma Students';
   static const String appVersion = '1.0.0';
-  static const String phaseLabel = 'Phase 4';
+  static const String phaseLabel = 'Phase 5';
 
   // Official SBTE Bihar URLs.
   static const String sbteHomeUrl = 'https://sbte.bihar.gov.in/';
@@ -69,6 +69,9 @@ final class AppConstants {
   static const String prefAttendanceKey = 'apna_sbte_attendance_data';
   static const String prefTimetableKey = 'apna_sbte_timetable_data';
   static const String prefCalculatorHistoryKey = 'apna_sbte_calculator_history';
+  static const String prefCachedNoticesKey = 'apna_sbte_cached_notices';
+  static const String prefCachedHolidaysKey = 'apna_sbte_cached_holidays';
+  static const String prefSavedRollsKey = 'apna_sbte_saved_rolls';
 
   // Supported Diploma / Polytechnic branches (SBTE Bihar).
   static const List<DiplomaBranch> diplomaBranches = [

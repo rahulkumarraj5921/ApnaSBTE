@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/feature_placeholder_screen.dart';
 import '../attendance/providers/attendance_provider.dart';
 import '../attendance/screens/attendance_screen.dart';
 import '../calculator/providers/calculator_provider.dart';
 import '../calculator/screens/calculator_screen.dart';
+import '../holidays/screens/holidays_screen.dart';
+import '../notices/screens/notice_board_screen.dart';
+import '../results/screens/sbte_result_screen.dart';
 import '../timetable/providers/timetable_provider.dart';
 import '../timetable/screens/timetable_screen.dart';
 
@@ -90,7 +92,7 @@ class ToolsHubScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 Text(
-                  'Upcoming Modules (Phase 5 & 6)',
+                  'SBTE Updates & Upcoming Modules',
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: colorScheme.primary,
                     fontWeight: FontWeight.w700,
@@ -103,30 +105,28 @@ class ToolsHubScreen extends ConsumerWidget {
                       _UpcomingTile(
                         icon: Icons.campaign_rounded,
                         title: 'Notice Board',
-                        subtitle: 'Live official circulars from SBTE Bihar',
-                        onTap: () => _push(
-                          context,
-                          const FeaturePlaceholderScreen(
-                            title: 'Notice Board',
-                            subtitle: 'Live board updates',
-                            description:
-                                'Stay informed on SBTE Bihar exam schedules, registration forms, and official letters.',
-                            icon: Icons.campaign_rounded,
-                            useTealAccent: true,
-                            officialUrl: AppConstants.sbteOfficialLettersUrl,
-                            officialUrlLabel: 'Official Letters & Circulars',
-                            upcomingHighlights: [
-                              'Chronological feed of exam circulars',
-                              'Bookmarks for registration deadlines',
-                            ],
-                          ),
-                        ),
+                        subtitle: 'Real-time circulars & offline cache',
+                        onTap: () => _push(context, const NoticeBoardScreen()),
+                      ),
+                      const Divider(),
+                      _UpcomingTile(
+                        icon: Icons.workspace_premium_rounded,
+                        title: 'SBTE Results',
+                        subtitle: 'Official portal WebView & saved roll numbers',
+                        onTap: () => _push(context, const SbteResultScreen()),
+                      ),
+                      const Divider(),
+                      _UpcomingTile(
+                        icon: Icons.event_note_rounded,
+                        title: 'Holidays Calendar',
+                        subtitle: '2026–2027 Bihar & academic holidays',
+                        onTap: () => _push(context, const HolidaysScreen()),
                       ),
                       const Divider(),
                       _UpcomingTile(
                         icon: Icons.emoji_events_rounded,
                         title: 'JE / LE Exam Prep',
-                        subtitle: 'SSC JE, RRB JE, and BCECE LE prep hub',
+                        subtitle: 'SSC JE, RRB JE, and BCECE LE (Phase 6)',
                         onTap: () => _push(
                           context,
                           const FeaturePlaceholderScreen(
@@ -139,27 +139,6 @@ class ToolsHubScreen extends ConsumerWidget {
                             upcomingHighlights: [
                               'Syllabus overview for SSC JE, RRB JE, and BCECE LE',
                               'Formula sheets and core branch revision notes',
-                            ],
-                          ),
-                        ),
-                      ),
-                      const Divider(),
-                      _UpcomingTile(
-                        icon: Icons.event_note_rounded,
-                        title: 'Holidays Calendar',
-                        subtitle: 'Bihar academic holidays & exam countdowns',
-                        onTap: () => _push(
-                          context,
-                          const FeaturePlaceholderScreen(
-                            title: 'Holidays Calendar',
-                            subtitle: 'Academic holidays',
-                            description:
-                                'Plan semester revision around upcoming academic holidays and key board events.',
-                            icon: Icons.event_note_rounded,
-                            useTealAccent: false,
-                            upcomingHighlights: [
-                              'Offline month-wise academic holiday list',
-                              'Countdown reminders for semester breaks',
                             ],
                           ),
                         ),

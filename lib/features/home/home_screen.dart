@@ -8,8 +8,13 @@ import '../../core/widgets/feature_placeholder_screen.dart';
 import '../attendance/providers/attendance_provider.dart';
 import '../attendance/screens/attendance_screen.dart';
 import '../calculator/screens/calculator_screen.dart';
+import '../holidays/screens/holidays_screen.dart';
+import '../notices/models/notice_model.dart';
+import '../notices/providers/notice_provider.dart';
+import '../notices/screens/notice_board_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../pyqs/screens/pyqs_screen.dart';
+import '../results/screens/sbte_result_screen.dart';
 import '../syllabus/providers/syllabus_provider.dart';
 import '../syllabus/screens/syllabus_screen.dart';
 import '../timetable/screens/timetable_screen.dart';
@@ -382,6 +387,33 @@ class HomeScreen extends ConsumerWidget {
       return;
     }
 
+    if (item.title == 'Notice Board') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const NoticeBoardScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (item.title == 'SBTE Results') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const SbteResultScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (item.title == 'Holidays Calendar') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const HolidaysScreen(),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FeaturePlaceholderScreen(
@@ -427,6 +459,7 @@ class HomeScreen extends ConsumerWidget {
     final prefs = ref.watch(appPreferencesProvider);
     final syllabusProgress = ref.watch(overallSyllabusProgressProvider);
     final attendanceSubtitle = ref.watch(attendanceProvider).homeSubtitle;
+    final latestNotice = ref.watch(latestNoticeProvider);
     final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final pillLabel = AppConstants.contextPillLabel(
@@ -486,6 +519,7 @@ class HomeScreen extends ConsumerWidget {
                     children: [
                       _LatestNoticeBanner(
                         brightness: theme.brightness,
+                        latestNotice: latestNotice,
                         onTap: () => _openLatestNotice(context),
                       ),
                       const SizedBox(height: AppSpacing.xl),
@@ -601,19 +635,28 @@ class _ContextPillChip extends StatelessWidget {
 class _LatestNoticeBanner extends StatelessWidget {
   const _LatestNoticeBanner({
     required this.brightness,
+    required this.latestNotice,
     required this.onTap,
   });
 
   final Brightness brightness;
+  final NoticeItem? latestNotice;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final notice = latestNotice;
+    final bannerTitle = notice?.title ?? 'Latest SBTE Notice';
+    final bannerBody = notice?.summary ??
+        'Check exam schedules, registration circulars, and official letters from SBTE Bihar.';
+    final metaLine = notice == null
+        ? 'Official Board Updates'
+        : '${notice.category} · ${notice.formattedDate}';
 
     return Semantics(
       button: true,
-      label: 'Latest SBTE Notice, new. Tap to open Notice Board.',
+      label: '$bannerTitle, new. Tap to open Notice Board.',
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: AppTheme.heroGradient(brightness),
@@ -666,7 +709,7 @@ class _LatestNoticeBanner extends StatelessWidget {
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
-                          'Official Board Updates',
+                          metaLine,
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: Colors.white.withValues(alpha: 0.90),
                           ),
@@ -678,7 +721,9 @@ class _LatestNoticeBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    'Latest SBTE Notice',
+                    bannerTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
@@ -686,7 +731,9 @@ class _LatestNoticeBanner extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Check exam schedules, registration circulars, and official letters from SBTE Bihar.',
+                    bannerBody,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: Colors.white.withValues(alpha: 0.92),
                     ),
