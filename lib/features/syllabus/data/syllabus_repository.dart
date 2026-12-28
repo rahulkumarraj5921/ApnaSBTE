@@ -831,10 +831,10 @@ class SyllabusRepository {
           ]),
         ],
       ),
-      _SubjectTemplate(
+      const _SubjectTemplate(
         name: 'Engineering Economics & Project Skills',
         credits: 3,
-        units: const [
+        units: [
           _UnitTemplate('Project Planning & Estimation', [
             'Work breakdown structure and scheduling',
             'Cost estimation and bill of materials',

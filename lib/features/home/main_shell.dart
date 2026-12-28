@@ -40,7 +40,7 @@ class _MainShellState extends State<MainShell> {
         icon: Icons.description_rounded,
         useTealAccent: true,
         showBackButton: false,
-        highlights: [
+        upcomingHighlights: [
           'Fast offline viewing once papers are saved',
           'Year-wise filters and subject search',
           'Bookmark frequently repeated exam questions',
@@ -54,7 +54,7 @@ class _MainShellState extends State<MainShell> {
         icon: Icons.calculate_rounded,
         useTealAccent: false,
         showBackButton: false,
-        highlights: [
+        upcomingHighlights: [
           '75% attendance calculator with safe-bunk counter',
           'Custom weekly lecture and lab timetable',
           'Credit-weighted SGPA, CGPA, and percentage converter',
