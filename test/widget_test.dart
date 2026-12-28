@@ -63,7 +63,12 @@ void main() {
       await tester.tap(syllabusCard);
       await tester.pumpAndSettle();
 
-      expect(find.text('0% Completed'), findsOneWidget);
+      expect(
+        find.text('0% Completed'),
+        findsOneWidget,
+        reason: 'Visible texts: '
+            '${find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>().take(40).toList()}',
+      );
       expect(find.text('Data Structures Using C'), findsOneWidget);
 
       // 4. Open subject details and check the first topic.

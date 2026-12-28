@@ -152,7 +152,7 @@ function buildSystemInstruction(mode) {
   const base =
     'You are Apna SBTE AI, a friendly, accurate tutor for SBTE Bihar Polytechnic / Diploma Engineering students (Semesters 1 to 6, Civil, Mechanical, Electrical, Electronics, CSE, Automobile, AI & ML). ' +
     'Format responses in clean Markdown with short headings and bullet points so they read cleanly on a mobile screen. ' +
-    'Do NOT use LaTeX math delimiters like $...$, $$...$$, \\frac, or \\binom — write clean Unicode math instead (e.g., x², √x, ±, ×, ÷, ≤, ≥, π, θ, →, C(n, r), (a)/(b)) or plain code blocks for equations. ' +
+    'Do NOT use LaTeX math delimiters like $...$, $$...$$, \\frac, or \\binom, and do NOT use HTML tags like <sub>, <sup>, or <br> — write clean Unicode math instead (e.g., x², √x, ±, ×, ÷, ≤, ≥, π, θ, →, T₁, C(n, r), (a)/(b)) or plain code blocks for equations. ' +
     'For short greetings (like "hi" or "hii"), reply concisely in 3-5 short bullet lines offering help with the given subject/topic. ' +
     'Do not fabricate official exam dates or circulars.';
 
@@ -234,6 +234,37 @@ function convertLatexFragment(expr) {
   return out.replace(/\s{2,}/g, ' ').trim();
 }
 
+function toUnicodeSubscript(text) {
+  const map = {
+    '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+    '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+    '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
+    'a': 'ₐ', 'e': 'ₑ', 'h': 'ₕ', 'i': 'ᵢ', 'j': 'ⱼ',
+    'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'o': 'ₒ',
+    'p': 'ₚ', 'r': 'ᵣ', 's': 'ₛ', 't': 'ₜ', 'u': 'ᵤ',
+    'v': 'ᵥ', 'x': 'ₓ',
+  };
+  const chars = Array.from(text);
+  if (chars.length > 0 && chars.every((ch) => map[ch] !== undefined)) {
+    return chars.map((ch) => map[ch]).join('');
+  }
+  return `_${text}`;
+}
+
+function toUnicodeSuperscript(text) {
+  const map = {
+    '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+    '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+    '+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾',
+    'i': 'ⁱ', 'n': 'ⁿ',
+  };
+  const chars = Array.from(text);
+  if (chars.length > 0 && chars.every((ch) => map[ch] !== undefined)) {
+    return chars.map((ch) => map[ch]).join('');
+  }
+  return `^(${text})`;
+}
+
 function sanitizeMarkdownForMobile(raw) {
   if (!raw) return '';
   // Preserve fenced code blocks untouched.
@@ -241,7 +272,15 @@ function sanitizeMarkdownForMobile(raw) {
   return segments
     .map((segment, index) => {
       if (index % 2 === 1) return segment;
-      let text = segment.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => {
+      let text = segment
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<sub>([^<]+)<\/sub>/gi, (_m, inner) =>
+          toUnicodeSubscript(inner.trim())
+        )
+        .replace(/<sup>([^<]+)<\/sup>/gi, (_m, inner) =>
+          toUnicodeSuperscript(inner.trim())
+        );
+      text = text.replace(/\$\$([\s\S]+?)\$\$/g, (_m, expr) => {
         return `\n${convertLatexFragment(expr)}\n`;
       });
       // Replace inline $...$ only when it looks like math (no edge spaces, never eats currency like `$100 ... $x$`).
