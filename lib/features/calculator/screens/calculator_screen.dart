@@ -62,13 +62,12 @@ class _SgpaRowData {
     required this.nameController,
     required this.creditsController,
     required this.marksController,
-    this.gradePoint = 8,
   });
 
   final TextEditingController nameController;
   final TextEditingController creditsController;
   final TextEditingController marksController;
-  int gradePoint;
+  int gradePoint = 8;
 
   void dispose() {
     nameController.dispose();
