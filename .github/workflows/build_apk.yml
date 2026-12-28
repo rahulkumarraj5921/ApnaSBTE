@@ -42,7 +42,7 @@ jobs:
             flutter create . --platforms=android --org in.apnasbte --project-name apna_sbte
           fi
 
-      - name: Configure AndroidManifest (label, INTERNET, HTTPS queries)
+      - name: Configure AndroidManifest (label, permissions, queries, receivers)
         run: |
           python3 - <<'EOF'
           from pathlib import Path
@@ -59,16 +59,39 @@ jobs:
               content,
               count=1,
           )
-          if 'android.permission.INTERNET' not in content:
-              permission_tag = (
-                  '    <uses-permission android:name="android.permission.INTERNET" />\n'
-              )
+          permissions = [
+              'android.permission.INTERNET',
+              'android.permission.POST_NOTIFICATIONS',
+              'android.permission.RECEIVE_BOOT_COMPLETED',
+          ]
+          missing_perms = ''
+          for perm in permissions:
+              if perm not in content:
+                  missing_perms += f'    <uses-permission android:name="{perm}" />\n'
+          if missing_perms:
               content = re.sub(
-                  r'(<manifest[^>]*>\s*)',
-                  r'\1' + permission_tag,
+                  r'(<manifest[^>]*>\s*\n)',
+                  r'\1' + missing_perms,
                   content,
                   count=1,
               )
+
+          if 'ScheduledNotificationReceiver' not in content:
+              receivers_block = (
+                  '        <receiver android:exported="false" '
+                  'android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />\n'
+                  '        <receiver android:exported="false" '
+                  'android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">\n'
+                  '            <intent-filter>\n'
+                  '                <action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+                  '                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n'
+                  '                <action android:name="android.intent.action.QUICKBOOT_POWERON" />\n'
+                  '                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />\n'
+                  '            </intent-filter>\n'
+                  '        </receiver>\n'
+              )
+              content = content.replace('</application>', receivers_block + '    </application>', 1)
+
           if 'android:scheme="https"' not in content:
               queries_block = (
                   '    <queries>\n'
@@ -82,7 +105,7 @@ jobs:
           manifest.write_text(content, encoding='utf-8')
           EOF
 
-      - name: Verify Android applicationId and minSdk
+      - name: Enable Android core library desugaring and verify Gradle config
         run: |
           python3 - <<'EOF'
           from pathlib import Path
@@ -95,6 +118,49 @@ jobs:
               raise SystemExit('android/app/build.gradle(.kts) not found')
 
           text = gradle_file.read_text(encoding='utf-8')
+          is_kts = gradle_file.suffix == '.kts'
+
+          if is_kts:
+              if 'isCoreLibraryDesugaringEnabled' not in text:
+                  text = re.sub(
+                      r'(compileOptions\s*\{\s*\n)',
+                      r'\1        isCoreLibraryDesugaringEnabled = true\n',
+                      text,
+                      count=1,
+                  )
+              if 'desugar_jdk_libs' not in text:
+                  dep_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n'
+                  if re.search(r'\bdependencies\s*\{', text):
+                      text = re.sub(
+                          r'(dependencies\s*\{\s*\n)',
+                          r'\1' + dep_line,
+                          text,
+                          count=1,
+                      )
+                  else:
+                      text = text.rstrip() + f'\n\ndependencies {{\n{dep_line}}}\n'
+          else:
+              if 'coreLibraryDesugaringEnabled' not in text:
+                  text = re.sub(
+                      r'(compileOptions\s*\{\s*\n)',
+                      r'\1        coreLibraryDesugaringEnabled true\n',
+                      text,
+                      count=1,
+                  )
+              if 'desugar_jdk_libs' not in text:
+                  dep_line = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n"
+                  if re.search(r'\bdependencies\s*\{', text):
+                      text = re.sub(
+                          r'(dependencies\s*\{\s*\n)',
+                          r'\1' + dep_line,
+                          text,
+                          count=1,
+                      )
+                  else:
+                      text = text.rstrip() + f'\n\ndependencies {{\n{dep_line}}}\n'
+
+          gradle_file.write_text(text, encoding='utf-8')
+
           app_id = re.search(r'applicationId\s*=?\s*"([^"]+)"', text)
           if not app_id:
               raise SystemExit('applicationId not found in ' + str(gradle_file))
@@ -107,12 +173,16 @@ jobs:
           print(f'Gradle file: {gradle_file}')
           print(f'applicationId: {app_id.group(1)}')
           print(f'minSdk: {min_sdk_val}')
+          print('coreLibraryDesugaring enabled: yes')
           if min_sdk_val.isdigit() and int(min_sdk_val) < 21:
               raise SystemExit(f'minSdk {min_sdk_val} is below required 21')
           EOF
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Generate custom Apna SBTE launcher icons
+        run: dart run flutter_launcher_icons
 
       - name: Analyze code
         run: flutter analyze --no-fatal-infos

@@ -549,7 +549,7 @@ class _PapersListView extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          if (headerWidget != null) headerWidget!,
+          ?headerWidget,
           Card(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.xl),

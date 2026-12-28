@@ -5,10 +5,14 @@ import '../../core/constants/app_constants.dart';
 import '../../core/providers/app_preferences_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/feature_placeholder_screen.dart';
+import '../attendance/providers/attendance_provider.dart';
+import '../attendance/screens/attendance_screen.dart';
+import '../calculator/screens/calculator_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import '../pyqs/screens/pyqs_screen.dart';
 import '../syllabus/providers/syllabus_provider.dart';
 import '../syllabus/screens/syllabus_screen.dart';
+import '../timetable/screens/timetable_screen.dart';
 
 /// Opens a quick Material 3 bottom sheet to switch Diploma branch and semester.
 Future<void> showBranchSemesterSheet(BuildContext context) {
@@ -351,6 +355,33 @@ class HomeScreen extends ConsumerWidget {
       return;
     }
 
+    if (item.title == 'Attendance Tracker') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const AttendanceScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (item.title == 'Class Time Table') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const TimetableScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (item.title == 'SGPA & % Calc') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const CalculatorScreen(),
+        ),
+      );
+      return;
+    }
+
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FeaturePlaceholderScreen(
@@ -395,6 +426,7 @@ class HomeScreen extends ConsumerWidget {
     final colorScheme = theme.colorScheme;
     final prefs = ref.watch(appPreferencesProvider);
     final syllabusProgress = ref.watch(overallSyllabusProgressProvider);
+    final attendanceSubtitle = ref.watch(attendanceProvider).homeSubtitle;
     final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final pillLabel = AppConstants.contextPillLabel(
@@ -487,6 +519,7 @@ class HomeScreen extends ConsumerWidget {
                       _ResponsiveFeatureGrid(
                         features: _kDashboardFeatures,
                         syllabusSubtitle: syllabusProgress.shortCompletedLabel,
+                        attendanceSubtitle: attendanceSubtitle,
                         onFeatureTap: (item) => _openFeature(context, item),
                       ),
                       const SizedBox(height: AppSpacing.xl),
@@ -691,16 +724,21 @@ class _ResponsiveFeatureGrid extends StatelessWidget {
   const _ResponsiveFeatureGrid({
     required this.features,
     required this.syllabusSubtitle,
+    required this.attendanceSubtitle,
     required this.onFeatureTap,
   });
 
   final List<_HomeFeatureItem> features;
   final String syllabusSubtitle;
+  final String attendanceSubtitle;
   final ValueChanged<_HomeFeatureItem> onFeatureTap;
 
   String _subtitleFor(_HomeFeatureItem item) {
     if (item.title == 'SBTE Syllabus') {
       return syllabusSubtitle;
+    }
+    if (item.title == 'Attendance Tracker') {
+      return attendanceSubtitle;
     }
     return item.subtitle;
   }

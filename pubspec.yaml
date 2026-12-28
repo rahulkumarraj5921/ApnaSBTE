@@ -30,11 +30,24 @@ dependency_overrides:
   # Prevent transitive resolution to 35.1.46+/35.2.x which depend on material_ui.
   syncfusion_flutter_core: 35.1.43
   syncfusion_flutter_signaturepad: 35.1.43
+  flutter_local_notifications: ^23.0.1
+  timezone: ^0.11.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon/app_icon.png
+  adaptive_icon_background: '#1E2A78'
+  adaptive_icon_foreground: assets/icon/app_icon_foreground.png
+  min_sdk_android: 21
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icon/app_icon.png

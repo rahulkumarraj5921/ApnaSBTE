@@ -9,6 +9,7 @@ import '../onboarding/onboarding_screen.dart';
 import '../pyqs/providers/pyq_provider.dart';
 import '../pyqs/screens/pyqs_screen.dart';
 import '../syllabus/screens/syllabus_screen.dart';
+import '../tools/tools_hub_screen.dart';
 import 'home_screen.dart';
 
 /// Main bottom-navigation shell preserving tab state via [IndexedStack].
@@ -39,20 +40,7 @@ class _MainShellState extends State<MainShell> {
         showBackButton: false,
         onChangeBranchSemester: () => showBranchSemesterSheet(context),
       ),
-      const FeaturePlaceholderScreen(
-        title: 'Student Tools',
-        subtitle: 'Attendance, timetable & calculators',
-        description:
-            'Your everyday offline diploma utilities—Attendance Tracker, Class Time Table, SGPA Calculator, and Holidays Calendar—will be grouped here.',
-        icon: Icons.calculate_rounded,
-        useTealAccent: false,
-        showBackButton: false,
-        upcomingHighlights: [
-          '75% attendance calculator with safe-bunk counter',
-          'Custom weekly lecture and lab timetable',
-          'Credit-weighted SGPA, CGPA, and percentage converter',
-        ],
-      ),
+      const ToolsHubScreen(),
       const _SettingsTab(),
     ];
   }
