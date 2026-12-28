@@ -838,6 +838,7 @@ class _ResponsiveFeatureGrid extends StatelessWidget {
           }
 
           final countInRow = remaining < columns ? remaining : columns;
+          final rowItems = features.sublist(index, index + countInRow);
           rows.add(
             IntrinsicHeight(
               child: Row(
@@ -846,13 +847,12 @@ class _ResponsiveFeatureGrid extends StatelessWidget {
                   for (var col = 0; col < columns; col++) ...[
                     if (col > 0) const SizedBox(width: gap),
                     Expanded(
-                      child: col < countInRow
+                      child: col < rowItems.length
                           ? _FeatureGridCard(
-                              item: features[index + col],
-                              subtitleOverride:
-                                  _subtitleFor(features[index + col]),
+                              item: rowItems[col],
+                              subtitleOverride: _subtitleFor(rowItems[col]),
                               horizontalLayout: false,
-                              onTap: () => onFeatureTap(features[index + col]),
+                              onTap: () => onFeatureTap(rowItems[col]),
                             )
                           : const SizedBox.shrink(),
                     ),
